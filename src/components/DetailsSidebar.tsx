@@ -479,6 +479,76 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
               </div>
             </div>
 
+            {/* Traditional Natal Temperament Card (Lilly / Bonatti / Zoller) */}
+            <details className="twk-panel rounded-lg p-2.5 border-l-2" style={{ borderLeftColor: chart.temperament.color }}>
+              <summary className="cursor-pointer list-none">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)]">
+                      Temperamento (Lilly / Bonatti / Zoller)
+                    </div>
+                    <div className="text-sm font-bold mt-0.5 flex items-center gap-1.5" style={{ color: chart.temperament.color }}>
+                      {chart.temperament.namePt}
+                      <span className="text-[10.5px] font-normal text-[var(--twk-text-muted)]">
+                        · {chart.temperament.humorPt}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="text-[10px] text-[var(--twk-gold)] underline">Detalhes ▾</span>
+                </div>
+                <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono-deg text-[10.5px] text-center">
+                  <div className="rounded bg-rose-500/15 text-rose-300 py-0.5">Q: {chart.temperament.totals.hot}</div>
+                  <div className="rounded bg-sky-500/15 text-sky-300 py-0.5">F: {chart.temperament.totals.cold}</div>
+                  <div className="rounded bg-indigo-500/15 text-indigo-300 py-0.5">U: {chart.temperament.totals.moist}</div>
+                  <div className="rounded bg-amber-500/15 text-amber-300 py-0.5">S: {chart.temperament.totals.dry}</div>
+                </div>
+                <div className="mt-1 text-[10.5px] text-[var(--twk-text-muted)] flex justify-between font-mono-deg">
+                  <span>
+                    Térmico: <strong className="text-[var(--twk-text)]">{chart.temperament.thermalBalance > 0 ? `Quente (+${chart.temperament.thermalBalance})` : chart.temperament.thermalBalance < 0 ? `Frio (${chart.temperament.thermalBalance})` : 'Temperado (0)'}</strong>
+                  </span>
+                  <span>
+                    Umidade: <strong className="text-[var(--twk-text)]">{chart.temperament.moistureBalance > 0 ? `Úmido (+${chart.temperament.moistureBalance})` : chart.temperament.moistureBalance < 0 ? `Seco (${chart.temperament.moistureBalance})` : 'Temperado (0)'}</strong>
+                  </span>
+                </div>
+              </summary>
+
+              <div className="mt-2.5 pt-2 border-t border-[var(--twk-border-subtle)] space-y-2 text-[10.5px]">
+                <p className="text-[var(--twk-text-muted)]">{chart.temperament.description}</p>
+                <table className="w-full text-[10px]">
+                  <thead>
+                    <tr className="border-b border-[var(--twk-border)] text-[var(--twk-text-muted)]">
+                      <th className="text-left py-1">Fator</th>
+                      <th className="text-center py-1 w-6">Q</th>
+                      <th className="text-center py-1 w-6">F</th>
+                      <th className="text-center py-1 w-6">U</th>
+                      <th className="text-center py-1 w-6">S</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-mono-deg">
+                    {chart.temperament.factors.map((f, idx) => (
+                      <tr key={idx} className="border-b border-[var(--twk-border-subtle)]/40">
+                        <td className="py-1 font-sans">
+                          <div className="font-medium">{f.source}</div>
+                          <div className="text-[9.5px] text-[var(--twk-text-muted)]">{f.detail}</div>
+                        </td>
+                        <td className="text-center text-rose-300">{f.hot || '·'}</td>
+                        <td className="text-center text-sky-300">{f.cold || '·'}</td>
+                        <td className="text-center text-indigo-300">{f.moist || '·'}</td>
+                        <td className="text-center text-amber-300">{f.dry || '·'}</td>
+                      </tr>
+                    ))}
+                    <tr className="font-bold text-[var(--twk-gold)]">
+                      <td className="py-1 font-sans">TOTAL</td>
+                      <td className="text-center">{chart.temperament.totals.hot}</td>
+                      <td className="text-center">{chart.temperament.totals.cold}</td>
+                      <td className="text-center">{chart.temperament.totals.moist}</td>
+                      <td className="text-center">{chart.temperament.totals.dry}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </details>
+
             {/* Strongest Dignified Planet Card (with Traditional Tie-Breaker Rules) */}
             {chart.strongestPlanetReport.winners.length > 0 && (
               <div className="twk-panel rounded-lg p-2.5 border-l-2 border-l-[var(--twk-gold)] space-y-1">

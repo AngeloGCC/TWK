@@ -17,6 +17,7 @@ import {
 } from './dignities';
 import { getSwissEph } from './ephemeris';
 import { computeFixedStarConjunctions, computeParans } from './fixedStars';
+import { computeTemperament } from './temperament';
 import {
   angularDistance,
   eclipticToEquatorial,
@@ -531,7 +532,7 @@ export function calculateChartWithSwe(
   // Horary dynamics
   const horaryDynamics = computeHoraryDynamics(planets, aspects, cusps, planetaryHours);
 
-  return {
+  const partialChart: CalculatedChart = {
     input,
     settings,
     jdUt,
@@ -549,6 +550,18 @@ export function calculateChartWithSwe(
     cusps,
     planets,
     strongestPlanetReport,
+    temperament: {
+      primary: 'balanced',
+      namePt: '',
+      elementPt: '',
+      humorPt: '',
+      color: '#d4a853',
+      description: '',
+      totals: { hot: 0, cold: 0, moist: 0, dry: 0 },
+      thermalBalance: 0,
+      moistureBalance: 0,
+      factors: [],
+    },
     outerMovingStars,
     outerPlanetPositions,
     parts,
@@ -563,4 +576,7 @@ export function calculateChartWithSwe(
     lunarMansion,
     horaryDynamics,
   };
+
+  partialChart.temperament = computeTemperament(partialChart);
+  return partialChart;
 }

@@ -443,5 +443,19 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     expect(prevMin.year).toBe(2025);
     expect(prevMin.hour).toBe(23);
     expect(prevMin.minute).toBe(59);
+
+    // Traditional Natal Temperament calculation (Lilly / Bonatti / Zoller)
+    expect(natal.temperament.factors.length).toBeGreaterThanOrEqual(7);
+    expect(natal.temperament.totals.hot + natal.temperament.totals.cold).toBeGreaterThan(0);
+    expect(natal.temperament.totals.moist + natal.temperament.totals.dry).toBeGreaterThan(0);
+    expect(natal.temperament.thermalBalance).toBe(
+      natal.temperament.totals.hot - natal.temperament.totals.cold
+    );
+    expect(natal.temperament.moistureBalance).toBe(
+      natal.temperament.totals.moist - natal.temperament.totals.dry
+    );
+    expect(['choleric', 'sanguine', 'melancholic', 'phlegmatic', 'balanced']).toContain(
+      natal.temperament.primary
+    );
   });
 });

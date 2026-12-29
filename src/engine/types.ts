@@ -364,6 +364,35 @@ export interface StrongestPlanetReport {
   contenders: StrongestPlanetContender[];
 }
 
+export type TemperamentKind = 'choleric' | 'sanguine' | 'melancholic' | 'phlegmatic' | 'balanced';
+
+export interface TemperamentFactor {
+  source: string;
+  detail: string;
+  hot: number;
+  cold: number;
+  moist: number;
+  dry: number;
+}
+
+export interface TemperamentReport {
+  primary: TemperamentKind;
+  namePt: string;
+  elementPt: string;
+  humorPt: string;
+  color: string;
+  description: string;
+  totals: {
+    hot: number;
+    cold: number;
+    moist: number;
+    dry: number;
+  };
+  thermalBalance: number;   // hot - cold
+  moistureBalance: number;  // moist - dry
+  factors: TemperamentFactor[];
+}
+
 export interface CalculatedChart {
   input: ChartInput;
   settings: ChartSettings;
@@ -382,6 +411,7 @@ export interface CalculatedChart {
   cusps: HouseCusp[];
   planets: PlanetData[];
   strongestPlanetReport: StrongestPlanetReport;
+  temperament: TemperamentReport;
   outerMovingStars: OuterMovingStarHit[];
   outerPlanetPositions: OuterMovingStarPosition[];
   parts: ArabicPartData[];
