@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   loadFullOfflineAtlas,
   searchOfflineCities,
@@ -45,12 +45,25 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [capital, setCapital] = useState<CapitalEntry>(WORLD_CAPITALS[0]); // Brasil — Brasília
   const [customCityQuery, setCustomCityQuery] = useState('');
+  const [showCustomCities, setShowCustomCities] = useState(false);
   const [atlasCount, setAtlasCount] = useState(0);
   const [bonatti, setBonatti] = useState<BonattiMundaneReport | null>(null);
+  const customCityBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     loadFullOfflineAtlas().then((l) => setAtlasCount(l.length));
   }, []);
+
+  useEffect(() => {
+    if (!showCustomCities) return;
+    const onDown = (e: MouseEvent) => {
+      if (customCityBoxRef.current && !customCityBoxRef.current.contains(e.target as Node)) {
+        setShowCustomCities(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [showCustomCities]);
 
   const customCityMatches = useMemo(() => {
     void atlasCount;
@@ -149,15 +162,19 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
             </select>
           </label>
 
-          <div className="relative">
+          <div ref={customCityBoxRef} className="relative">
             <input
               type="text"
               placeholder="Ou buscar outra cidade..."
               value={customCityQuery}
-              onChange={(e) => setCustomCityQuery(e.target.value)}
+              onFocus={() => setShowCustomCities(true)}
+              onChange={(e) => {
+                setCustomCityQuery(e.target.value);
+                setShowCustomCities(true);
+              }}
               className="w-44 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
             />
-            {customCityMatches.length > 0 && (
+            {showCustomCities && customCityMatches.length > 0 && (
               <div className="absolute right-0 mt-1 w-64 max-h-48 overflow-y-auto rounded-lg twk-card shadow-xl z-30">
                 {customCityMatches.map((c, i) => (
                   <button
@@ -172,6 +189,7 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
                         defaultUtcOffset: c.defaultUtcOffset,
                       });
                       setCustomCityQuery('');
+                      setShowCustomCities(false);
                     }}
                     className="w-full text-left px-2.5 py-1.5 hover:bg-[var(--twk-surface-3)] cursor-pointer text-[11px]"
                   >

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeTimezoneOffsetHours,
   loadFullOfflineAtlas,
@@ -78,10 +78,33 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
   const [onlineMatches, setOnlineMatches] = useState<CityEntry[]>([]);
   const [searchingOnline, setSearchingOnline] = useState(false);
   const [saveToAccount, setSaveToAccount] = useState(true);
+  const cityBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     loadFullOfflineAtlas().then((list) => setAtlasCount(list.length));
   }, []);
+
+  // Close city dropdown when clicking anywhere outside it or pressing Escape
+  useEffect(() => {
+    if (!showCities) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (cityBoxRef.current && !cityBoxRef.current.contains(e.target as Node)) {
+        setShowCities(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setShowCities(false);
+      }
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showCities]);
 
   const cityMatches = useMemo(() => {
     void atlasCount;
@@ -252,22 +275,40 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
         {/* Offline City Atlas Picker + Device GPS */}
         <div className="space-y-2">
           <div className="flex items-end gap-2">
-            <label className="flex-1 block text-[11px] text-[var(--twk-text-muted)] relative">
-              Buscar Qualquer Cidade ({atlasCount > 1000 ? `${atlasCount.toLocaleString('pt-BR')} cidades offline` : 'Atlas Offline'} + Busca Online)
-              <input
-                type="text"
-                placeholder="Digite qualquer cidade do Brasil ou mundo (ex: Ouro Preto, Bauru, Braga, Roma)..."
-                value={cityQuery}
-                onFocus={() => setShowCities(true)}
-                onChange={(e) => {
-                  setCityQuery(e.target.value);
-                  setOnlineMatches([]);
-                  setShowCities(true);
-                }}
-                className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
-              />
+            <div ref={cityBoxRef} className="flex-1 relative">
+              <label className="block text-[11px] text-[var(--twk-text-muted)]">
+                Buscar Qualquer Cidade ({atlasCount > 1000 ? `${atlasCount.toLocaleString('pt-BR')} cidades offline` : 'Atlas Offline'} + Busca Online)
+                <div className="relative mt-1">
+                  <input
+                    type="text"
+                    placeholder="Digite qualquer cidade do Brasil ou mundo (ex: Ouro Preto, Bauru, Braga, Roma)..."
+                    value={cityQuery}
+                    onFocus={() => setShowCities(true)}
+                    onChange={(e) => {
+                      setCityQuery(e.target.value);
+                      setOnlineMatches([]);
+                      setShowCities(true);
+                    }}
+                    className="w-full px-2.5 pr-7 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
+                  />
+                  {(showCities || cityQuery) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCityQuery('');
+                        setOnlineMatches([]);
+                        setShowCities(false);
+                      }}
+                      title="Fechar lista de cidades"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] cursor-pointer text-xs"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </label>
               {showCities && (cityMatches.length > 0 || onlineMatches.length > 0 || cityQuery.trim().length >= 2) && (
-                <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
+                <div className="absolute left-0 right-0 mt-1 max-h-52 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
                   {cityMatches.map((c, idx) => (
                     <button
                       type="button"
@@ -324,7 +365,7 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
                   )}
                 </div>
               )}
-            </label>
+            </div>
             <button
               type="button"
               disabled={gpsLoading}
