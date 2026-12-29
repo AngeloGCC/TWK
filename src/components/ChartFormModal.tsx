@@ -1,5 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { computeTimezoneOffsetHours, searchOfflineCities } from '../data/cities';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  computeTimezoneOffsetHours,
+  loadFullOfflineAtlas,
+  searchOfflineCities,
+  searchOnlineNominatim,
+  type CityEntry,
+} from '../data/cities';
 import { requestDeviceLocation, type DeviceLocation } from '../data/geolocation';
 import type { CalendarType, ChartInput } from '../engine/types';
 
@@ -68,12 +74,36 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
 
   const [cityQuery, setCityQuery] = useState('');
   const [showCities, setShowCities] = useState(false);
+  const [atlasCount, setAtlasCount] = useState(0);
+  const [onlineMatches, setOnlineMatches] = useState<CityEntry[]>([]);
+  const [searchingOnline, setSearchingOnline] = useState(false);
   const [saveToAccount, setSaveToAccount] = useState(true);
 
-  const cityMatches = useMemo(() => searchOfflineCities(cityQuery), [cityQuery]);
+  useEffect(() => {
+    loadFullOfflineAtlas().then((list) => setAtlasCount(list.length));
+  }, []);
 
-  const selectCity = (c: (typeof cityMatches)[number]) => {
-    setLocationName(`${c.name}, ${c.region} — ${c.country}`);
+  const cityMatches = useMemo(() => {
+    void atlasCount;
+    return searchOfflineCities(cityQuery);
+  }, [cityQuery, atlasCount]);
+
+  const handleOnlineSearch = async () => {
+    if (cityQuery.trim().length < 2) return;
+    setSearchingOnline(true);
+    try {
+      const res = await searchOnlineNominatim(cityQuery);
+      setOnlineMatches(res);
+    } catch {
+      setOnlineMatches([]);
+    } finally {
+      setSearchingOnline(false);
+    }
+  };
+
+  const selectCity = (c: CityEntry) => {
+    const label = c.region ? `${c.name}, ${c.region} — ${c.country}` : `${c.name} — ${c.country}`;
+    setLocationName(label);
     setLatitude(c.latitude);
     setLongitude(c.longitude);
     setTimezone(c.timezone);
@@ -89,6 +119,7 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
     );
     setUtcOffsetHours(computedOffset);
     setCityQuery('');
+    setOnlineMatches([]);
     setShowCities(false);
   };
 
@@ -222,33 +253,75 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
         <div className="space-y-2">
           <div className="flex items-end gap-2">
             <label className="flex-1 block text-[11px] text-[var(--twk-text-muted)] relative">
-              Buscar Cidade no Atlas Offline (Brasil & Mundo)
+              Buscar Qualquer Cidade ({atlasCount > 1000 ? `${atlasCount.toLocaleString('pt-BR')} cidades offline` : 'Atlas Offline'} + Busca Online)
               <input
                 type="text"
-                placeholder="Digite para buscar (ex: São Paulo, Lisboa, Alexandria, Roma)..."
+                placeholder="Digite qualquer cidade do Brasil ou mundo (ex: Ouro Preto, Bauru, Braga, Roma)..."
                 value={cityQuery}
                 onFocus={() => setShowCities(true)}
                 onChange={(e) => {
                   setCityQuery(e.target.value);
+                  setOnlineMatches([]);
                   setShowCities(true);
                 }}
                 className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
               />
-              {showCities && cityMatches.length > 0 && (
-                <div className="absolute left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
-                  {cityMatches.map((c) => (
+              {showCities && (cityMatches.length > 0 || onlineMatches.length > 0 || cityQuery.trim().length >= 2) && (
+                <div className="absolute left-0 right-0 mt-1 max-h-56 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
+                  {cityMatches.map((c, idx) => (
                     <button
                       type="button"
-                      key={`${c.name}-${c.region}-${c.country}`}
+                      key={`off-${c.name}-${c.region}-${c.country}-${idx}`}
                       onClick={() => selectCity(c)}
-                      className="w-full text-left px-3 py-1.5 hover:bg-[var(--twk-surface-3)] flex justify-between cursor-pointer"
+                      className="w-full text-left px-3 py-1.5 hover:bg-[var(--twk-surface-3)] flex justify-between gap-2 cursor-pointer"
                     >
-                      <span>{c.name}, {c.region} — {c.country}</span>
-                      <span className="font-mono-deg text-[10px] text-[var(--twk-text-muted)]">
+                      <span className="truncate">
+                        {c.name}{c.region ? `, ${c.region}` : ''} — {c.country}
+                      </span>
+                      <span className="font-mono-deg text-[10px] text-[var(--twk-text-muted)] shrink-0">
                         {c.latitude.toFixed(2)}, {c.longitude.toFixed(2)}
                       </span>
                     </button>
                   ))}
+
+                  {onlineMatches.length > 0 && (
+                    <div className="border-t border-[var(--twk-border)]">
+                      <div className="px-3 py-1 text-[10px] uppercase tracking-wider text-sky-400">
+                        Resultados Online (OpenStreetMap)
+                      </div>
+                      {onlineMatches.map((c, idx) => (
+                        <button
+                          type="button"
+                          key={`on-${idx}`}
+                          onClick={() => selectCity(c)}
+                          className="w-full text-left px-3 py-1.5 hover:bg-[var(--twk-surface-3)] flex justify-between gap-2 cursor-pointer"
+                        >
+                          <span className="truncate">
+                            {c.name}{c.region ? `, ${c.region}` : ''} — {c.country}
+                          </span>
+                          <span className="font-mono-deg text-[10px] text-sky-400 shrink-0">
+                            {c.latitude.toFixed(2)}, {c.longitude.toFixed(2)}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {cityQuery.trim().length >= 2 && (
+                    <div className="border-t border-[var(--twk-border)] p-1.5 flex items-center justify-between gap-2 bg-[var(--twk-surface-2)]">
+                      <span className="text-[10px] text-[var(--twk-text-muted)]">
+                        {cityMatches.length === 0 ? 'Não encontrou no atlas offline?' : 'Precisa de um distrito/vila menor?'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={searchingOnline}
+                        onClick={handleOnlineSearch}
+                        className="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[10.5px] cursor-pointer disabled:opacity-50"
+                      >
+                        {searchingOnline ? 'Buscando...' : 'Buscar Online'}
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </label>

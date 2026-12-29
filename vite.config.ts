@@ -13,7 +13,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['twk-icon.svg', 'twk-icon.png'],
+      includeAssets: ['twk-icon.svg', 'twk-icon.png', 'atlas-cities.json'],
       manifest: {
         name: 'TWK — Three Wise Kings',
         short_name: 'TWK',
@@ -40,7 +40,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,data,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,data,woff2,json}'],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
       },
     }),

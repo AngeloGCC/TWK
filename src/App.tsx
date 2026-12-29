@@ -18,7 +18,9 @@ import {
   Sun,
   X,
 } from 'lucide-react';
+import { loadFullOfflineAtlas } from './data/cities';
 import {
+  formatLocationFromCoords,
   getInitialDeviceLocation,
   makeCurrentMomentChartInput,
   requestDeviceLocation,
@@ -190,14 +192,19 @@ export default function App() {
     }
   }, []);
 
-  // Automatically request live device geolocation on startup and update the initial chart seamlessly
+  // Preload complete 29k-city offline atlas & automatically request live device geolocation on startup
   useEffect(() => {
     let active = true;
     setLocatingGps(true);
-    requestDeviceLocation()
-      .then((gpsLoc) => {
+    Promise.all([loadFullOfflineAtlas(), requestDeviceLocation()])
+      .then(([, gpsLoc]) => {
         if (!active || !gpsLoc) return;
-        setDeviceLocation(gpsLoc);
+        // Re-resolve exact city name now that all 5,571 Brazilian municipalities + world cities are loaded!
+        const refinedLoc: DeviceLocation = {
+          ...gpsLoc,
+          locationName: formatLocationFromCoords(gpsLoc.latitude, gpsLoc.longitude),
+        };
+        setDeviceLocation(refinedLoc);
         if (!initialTabTouchedRef.current && initialLiveTabIdRef.current) {
           const targetTabId = initialLiveTabIdRef.current;
           setTabs((prev) =>
@@ -207,11 +214,11 @@ export default function App() {
                     ...t,
                     chartInput: {
                       ...t.chartInput,
-                      latitude: gpsLoc.latitude,
-                      longitude: gpsLoc.longitude,
-                      locationName: gpsLoc.locationName,
-                      timezone: gpsLoc.timezone,
-                      utcOffsetHours: gpsLoc.utcOffsetHours,
+                      latitude: refinedLoc.latitude,
+                      longitude: refinedLoc.longitude,
+                      locationName: refinedLoc.locationName,
+                      timezone: refinedLoc.timezone,
+                      utcOffsetHours: refinedLoc.utcOffsetHours,
                       notes: 'Gerado automaticamente com a localização atual do dispositivo.',
                     },
                   }

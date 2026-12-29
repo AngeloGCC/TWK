@@ -1,5 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { WORLD_CAPITALS, type CapitalEntry } from '../data/cities';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  loadFullOfflineAtlas,
+  searchOfflineCities,
+  WORLD_CAPITALS,
+  type CapitalEntry,
+} from '../data/cities';
 import { PLANETS, SIGNS } from '../engine/constants';
 import {
   computeBonattiMundaneYear,
@@ -39,7 +44,18 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
 }) => {
   const [year, setYear] = useState<number>(new Date().getFullYear());
   const [capital, setCapital] = useState<CapitalEntry>(WORLD_CAPITALS[0]); // Brasil — Brasília
+  const [customCityQuery, setCustomCityQuery] = useState('');
+  const [atlasCount, setAtlasCount] = useState(0);
   const [bonatti, setBonatti] = useState<BonattiMundaneReport | null>(null);
+
+  useEffect(() => {
+    loadFullOfflineAtlas().then((l) => setAtlasCount(l.length));
+  }, []);
+
+  const customCityMatches = useMemo(() => {
+    void atlasCount;
+    return customCityQuery.trim().length >= 2 ? searchOfflineCities(customCityQuery).slice(0, 8) : [];
+  }, [customCityQuery, atlasCount]);
   const [selection, setSelection] = useState<WheelSelection | null>(null);
   const [eclipses, setEclipses] = useState<EclipseEvent[]>([]);
   const [greatConj, setGreatConj] = useState<
@@ -115,7 +131,7 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
           <label className="flex items-center gap-1.5">
             <span className="text-[var(--twk-text-muted)]">País / Capital:</span>
             <select
-              value={capital.country}
+              value={WORLD_CAPITALS.some((c) => c.capital === capital.capital) ? capital.country : '__custom__'}
               onChange={(e) => {
                 const found = WORLD_CAPITALS.find((c) => c.country === e.target.value);
                 if (found) setCapital(found);
@@ -127,8 +143,44 @@ export const MundaneView: React.FC<MundaneViewProps> = ({
                   {c.country} — {c.capital}
                 </option>
               ))}
+              {!WORLD_CAPITALS.some((c) => c.capital === capital.capital) && (
+                <option value="__custom__">{capital.country} — {capital.capital}</option>
+              )}
             </select>
           </label>
+
+          <div className="relative">
+            <input
+              type="text"
+              placeholder="Ou buscar outra cidade..."
+              value={customCityQuery}
+              onChange={(e) => setCustomCityQuery(e.target.value)}
+              className="w-44 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
+            />
+            {customCityMatches.length > 0 && (
+              <div className="absolute right-0 mt-1 w-64 max-h-48 overflow-y-auto rounded-lg twk-card shadow-xl z-30">
+                {customCityMatches.map((c, i) => (
+                  <button
+                    key={i}
+                    onClick={() => {
+                      setCapital({
+                        country: c.country,
+                        capital: c.region ? `${c.name}, ${c.region}` : c.name,
+                        latitude: c.latitude,
+                        longitude: c.longitude,
+                        timezone: c.timezone,
+                        defaultUtcOffset: c.defaultUtcOffset,
+                      });
+                      setCustomCityQuery('');
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 hover:bg-[var(--twk-surface-3)] cursor-pointer text-[11px]"
+                  >
+                    {c.name}{c.region ? `, ${c.region}` : ''} — {c.country}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           <label className="flex items-center gap-1.5">
             <span className="text-[var(--twk-text-muted)]">Ano:</span>

@@ -1,3 +1,5 @@
+import tzlookup from 'tz-lookup';
+
 export interface CityEntry {
   name: string;
   region: string;
@@ -135,20 +137,171 @@ export const WORLD_CAPITALS: CapitalEntry[] = [
   { country: 'África do Sul', capital: 'Pretória', latitude: -25.7479, longitude: 28.2293, timezone: 'Africa/Johannesburg', defaultUtcOffset: 2 },
 ];
 
-export function searchOfflineCities(query: string): CityEntry[] {
-  const q = query
+// Compact tuple format stored in public/atlas-cities.json:
+// [name, region/UF, countryCode, lat, lon, ianaTimezone]
+type CompactCityTuple = [string, string, string, number, number, string];
+
+const COUNTRY_NAME_PT: Record<string, string> = {
+  BR: 'Brasil', PT: 'Portugal', US: 'EUA', GB: 'Reino Unido', IT: 'Itália',
+  FR: 'França', ES: 'Espanha', DE: 'Alemanha', AR: 'Argentina', CL: 'Chile',
+  UY: 'Uruguai', PY: 'Paraguai', CO: 'Colômbia', PE: 'Peru', MX: 'México',
+  CA: 'Canadá', JP: 'Japão', CN: 'China', RU: 'Rússia', IN: 'Índia',
+  AU: 'Austrália', IL: 'Israel', EG: 'Egito', GR: 'Grécia', TR: 'Turquia',
+  CH: 'Suíça', AT: 'Áustria', PL: 'Polônia', NL: 'Países Baixos', BE: 'Bélgica',
+  IE: 'Irlanda', ZA: 'África do Sul', BO: 'Bolívia', EC: 'Equador', VE: 'Venezuela',
+  AO: 'Angola', MZ: 'Moçambique', CV: 'Cabo Verde',
+};
+
+let loadedAtlas: Array<CityEntry & { _search: string; _nameNorm: string }> | null = null;
+let atlasPromise: Promise<CityEntry[]> | null = null;
+
+function normSearch(s: string): string {
+  return s
     .trim()
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
-  if (!q) return OFFLINE_CITIES.slice(0, 12);
-  return OFFLINE_CITIES.filter((c) => {
-    const hay = `${c.name} ${c.region} ${c.country}`
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    return hay.includes(q);
-  }).slice(0, 15);
+}
+
+export function lookupTimezoneOffline(latitude: number, longitude: number): string {
+  try {
+    return tzlookup(latitude, longitude);
+  } catch {
+    return 'UTC';
+  }
+}
+
+export function getLoadedAtlasCities(): CityEntry[] {
+  return loadedAtlas ?? OFFLINE_CITIES;
+}
+
+/**
+ * Lazy-loads the complete 29,295-city offline atlas (all 5,571 Brazilian IBGE municipalities + world cities)
+ * from public/atlas-cities.json (cached offline by the PWA Service Worker & Electron local bundle).
+ */
+export async function loadFullOfflineAtlas(): Promise<CityEntry[]> {
+  if (loadedAtlas) return loadedAtlas;
+  if (typeof fetch === 'undefined') return OFFLINE_CITIES;
+  if (!atlasPromise) {
+    atlasPromise = (async () => {
+      try {
+        const base = (import.meta.env.BASE_URL as string | undefined) || './';
+        const url = `${base.endsWith('/') ? base : `${base}/`}atlas-cities.json`;
+        const res = await fetch(url);
+        if (!res.ok) return OFFLINE_CITIES;
+        const tuples = (await res.json()) as CompactCityTuple[];
+        const built: Array<CityEntry & { _search: string; _nameNorm: string }> = [];
+
+        // Keep curated historical cities (like Alexandria, Belém da Judeia, Diseworth, etc.) indexed too
+        const seen = new Set<string>();
+        for (const t of tuples) {
+          const countryLabel = COUNTRY_NAME_PT[t[2]] ?? t[2];
+          const tz = t[5] || lookupTimezoneOffline(t[3], t[4]);
+          const entry: CityEntry = {
+            name: t[0],
+            region: t[1],
+            country: countryLabel,
+            latitude: t[3],
+            longitude: t[4],
+            timezone: tz,
+            defaultUtcOffset: Math.round((t[4] / 15) * 2) / 2,
+          };
+          const k = `${normSearch(entry.name)}|${normSearch(entry.region)}|${t[2]}`;
+          seen.add(k);
+          built.push({
+            ...entry,
+            _nameNorm: normSearch(entry.name),
+            _search: normSearch(`${entry.name} ${entry.region} ${entry.country} ${t[2]}`),
+          });
+        }
+        for (const c of OFFLINE_CITIES) {
+          const k = `${normSearch(c.name)}|${normSearch(c.region)}|${normSearch(c.country)}`;
+          if (!seen.has(k)) {
+            built.push({
+              ...c,
+              _nameNorm: normSearch(c.name),
+              _search: normSearch(`${c.name} ${c.region} ${c.country}`),
+            });
+          }
+        }
+        loadedAtlas = built;
+        return built;
+      } catch {
+        return OFFLINE_CITIES;
+      }
+    })();
+  }
+  return atlasPromise;
+}
+
+export function searchOfflineCities(query: string): CityEntry[] {
+  const q = normSearch(query);
+  const pool = loadedAtlas;
+
+  if (!q) {
+    return OFFLINE_CITIES.slice(0, 15);
+  }
+
+  if (!pool) {
+    return OFFLINE_CITIES.filter((c) =>
+      normSearch(`${c.name} ${c.region} ${c.country}`).includes(q)
+    ).slice(0, 20);
+  }
+
+  const exact: CityEntry[] = [];
+  const startsWith: CityEntry[] = [];
+  const contains: CityEntry[] = [];
+
+  for (let i = 0; i < pool.length; i++) {
+    const c = pool[i];
+    if (c._nameNorm === q) {
+      exact.push(c);
+    } else if (c._nameNorm.startsWith(q)) {
+      startsWith.push(c);
+    } else if (c._search.includes(q)) {
+      contains.push(c);
+    }
+    if (exact.length + startsWith.length >= 30 && contains.length >= 15) break;
+  }
+
+  return [...exact, ...startsWith, ...contains].slice(0, 25);
+}
+
+/**
+ * Optional online OpenStreetMap Nominatim search for tiny villages, neighborhoods, or addresses
+ * when the user is connected to the internet. Automatically resolves exact offline IANA timezone via tz-lookup.
+ */
+export async function searchOnlineNominatim(query: string): Promise<CityEntry[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=8&accept-language=pt-BR&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as Array<{
+    display_name: string;
+    lat: string;
+    lon: string;
+  }>;
+  return data.map((item) => {
+    const lat = Math.round(Number(item.lat) * 10000) / 10000;
+    const lon = Math.round(Number(item.lon) * 10000) / 10000;
+    const parts = item.display_name.split(',').map((s) => s.trim());
+    const name = parts[0] || q;
+    const country = parts[parts.length - 1] || '';
+    const region = parts.length > 2 ? parts[1] : '';
+    const timezone = lookupTimezoneOffline(lat, lon);
+    return {
+      name,
+      region,
+      country,
+      latitude: lat,
+      longitude: lon,
+      timezone,
+      defaultUtcOffset: Math.round((lon / 15) * 2) / 2,
+    };
+  });
 }
 
 /**

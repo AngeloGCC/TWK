@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { computeTimezoneOffsetHours, searchOfflineCities } from '../data/cities';
+import { computeTimezoneOffsetHours, loadFullOfflineAtlas, searchOfflineCities } from '../data/cities';
 import { PLANETS, SIGNS } from '../engine/constants';
 import { formatOrb } from '../engine/math';
 import { computeSolarReturn, type SolarReturnPackage } from '../engine/returnsAndMundane';
@@ -47,8 +47,16 @@ export const SolarReturnView: React.FC<SolarReturnViewProps> = ({
   const [selection, setSelection] = useState<WheelSelection | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
+  const [atlasLoaded, setAtlasLoaded] = useState(0);
 
-  const cityMatches = useMemo(() => searchOfflineCities(relocCityQuery), [relocCityQuery]);
+  useEffect(() => {
+    loadFullOfflineAtlas().then((l) => setAtlasLoaded(l.length));
+  }, []);
+
+  const cityMatches = useMemo(() => {
+    void atlasLoaded;
+    return searchOfflineCities(relocCityQuery);
+  }, [relocCityQuery, atlasLoaded]);
 
   useEffect(() => {
     let active = true;

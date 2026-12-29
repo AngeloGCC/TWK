@@ -1,4 +1,4 @@
-import { OFFLINE_CITIES, type CityEntry } from './cities';
+import { getLoadedAtlasCities, OFFLINE_CITIES, type CityEntry } from './cities';
 import type { ChartInput } from '../engine/types';
 
 export interface DeviceLocation {
@@ -31,9 +31,10 @@ export function findNearestOfflineCity(
   lat: number,
   lon: number
 ): { city: CityEntry; distanceKm: number } {
-  let best = OFFLINE_CITIES[0];
+  const pool = getLoadedAtlasCities();
+  let best = pool[0] ?? OFFLINE_CITIES[0];
   let bestDist = Infinity;
-  for (const city of OFFLINE_CITIES) {
+  for (const city of pool) {
     const d = distanceKm(lat, lon, city.latitude, city.longitude);
     if (d < bestDist) {
       bestDist = d;
