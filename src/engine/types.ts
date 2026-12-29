@@ -44,7 +44,14 @@ export type NodeModeId = 'mean' | 'true';
 export type FirdariaNocturnalMode = 'bonatti' | 'abumashar';
 export type FortuneFormulaMode = 'traditional' | 'ptolemaic';
 export type OuterPlanetMode = 'moving_stars' | 'hidden' | 'all';
-export type TemperamentMethodId = 'twk_weighted' | 'lilly_classic' | 'custom';
+export type TemperamentMethodId =
+  | 'twk_weighted'
+  | 'lilly_classic'
+  | 'greenbaum_ptolemy'
+  | 'frawley_applied'
+  | 'bonatti_medieval'
+  | 'zoller_medieval'
+  | 'custom';
 
 export interface TemperamentConfig {
   method: TemperamentMethodId;

@@ -19,6 +19,7 @@ import {
   type DirectionTimeKey,
 } from '../engine/primaryDirections';
 import { computeLunarReturn, computeSolarReturn } from '../engine/returnsAndMundane';
+import { TEMPERAMENT_METHODS } from '../engine/temperament';
 import {
   computeAnnualProfections,
   computeDecennials,
@@ -508,11 +509,7 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)]">
                       Temperamento ·{' '}
-                      {tempCfg.method === 'twk_weighted'
-                        ? `5 Pilares (±${tempCfg.majorWeight}/±${tempCfg.minorWeight})`
-                        : tempCfg.method === 'lilly_classic'
-                          ? 'Lilly / Bonatti'
-                          : 'Personalizado'}
+                      {TEMPERAMENT_METHODS.find((m) => m.id === tempCfg.method)?.shortLabel ?? '5 Pilares'}
                     </div>
                     <div className="text-sm font-bold mt-0.5 flex flex-wrap items-center gap-1.5" style={{ color: chart.temperament.color }}>
                       <span>{chart.temperament.namePt}</span>
@@ -577,31 +574,38 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                 <p className="text-[var(--twk-text-muted)]">{chart.temperament.description}</p>
 
                 {/* Method Switcher + Customize Button */}
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <select
-                    value={tempCfg.method}
-                    onChange={(e) => {
-                      const m = e.target.value as TemperamentMethodId;
-                      patchTemperamentConfig({ method: m }, true);
-                      if (m === 'custom') setShowTempCustom(true);
-                    }}
-                    className="flex-1 px-2 py-1 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] text-[11px] text-[var(--twk-text)]"
-                  >
-                    <option value="twk_weighted">Fórmula 5 Pilares (Peso ±2 / ±1)</option>
-                    <option value="lilly_classic">Clássico William Lilly / Bonatti</option>
-                    <option value="custom">Fórmula Personalizada</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setShowTempCustom((v) => !v)}
-                    className={`px-2 py-1 rounded border text-[10.5px] cursor-pointer ${
-                      showTempCustom
-                        ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-medium'
-                        : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)]'
-                    }`}
-                  >
-                    ⚙ Personalizar
-                  </button>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <select
+                      value={tempCfg.method}
+                      onChange={(e) => {
+                        const m = e.target.value as TemperamentMethodId;
+                        patchTemperamentConfig({ method: m }, true);
+                        if (m === 'custom') setShowTempCustom(true);
+                      }}
+                      className="flex-1 px-2 py-1 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] text-[11px] text-[var(--twk-text)]"
+                    >
+                      {TEMPERAMENT_METHODS.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setShowTempCustom((v) => !v)}
+                      className={`px-2 py-1 rounded border text-[10.5px] cursor-pointer ${
+                        showTempCustom
+                          ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-medium'
+                          : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)]'
+                      }`}
+                    >
+                      ⚙ Personalizar
+                    </button>
+                  </div>
+                  <div className="text-[10px] text-[var(--twk-text-muted)] italic">
+                    {TEMPERAMENT_METHODS.find((m) => m.id === tempCfg.method)?.description}
+                  </div>
                 </div>
 
                 {/* Customization Panel (saved automatically as user default for future charts!) */}

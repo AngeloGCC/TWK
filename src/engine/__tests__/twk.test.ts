@@ -499,5 +499,77 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     const exCustom = computeTemperament(mockCancerMars, { ...cancerOnlyCfg, method: 'custom', majorWeight: 3, minorWeight: 1 });
     expect(exCustom.calorTotal).toBe(-2);
     expect(exCustom.umidezTotal).toBe(2);
+
+    // All classic temperament formula presets compute cleanly, sum percentages to 100%,
+    // and NEVER display a primary temperament with a lower percentage than another humor
+    const assertConsistentTemperament = (rep: ReturnType<typeof computeTemperament>) => {
+      const vals = [
+        rep.percentages.choleric,
+        rep.percentages.sanguine,
+        rep.percentages.melancholic,
+        rep.percentages.phlegmatic,
+      ];
+      expect(vals.reduce((a, b) => a + b, 0)).toBe(100);
+      if (rep.primary !== 'balanced') {
+        const primaryPct = rep.percentages[rep.primary];
+        expect(primaryPct).toBe(Math.max(...vals));
+        if (rep.secondary && rep.secondary !== 'balanced') {
+          const secPct = rep.percentages[rep.secondary];
+          const remaining = (['choleric', 'sanguine', 'melancholic', 'phlegmatic'] as const)
+            .filter((k) => k !== rep.primary && k !== rep.secondary)
+            .map((k) => rep.percentages[k]);
+          expect(primaryPct).toBeGreaterThanOrEqual(secPct);
+          expect(secPct).toBeGreaterThanOrEqual(Math.max(...remaining));
+        }
+      } else {
+        expect(vals).toEqual([25, 25, 25, 25]);
+      }
+    };
+
+    assertConsistentTemperament(ex1);
+    assertConsistentTemperament(ex2);
+    assertConsistentTemperament(exCustom);
+
+    // Pure Cancer ASC only (100% phlegmatic, no secondary)
+    const mockPureCancer = {
+      ...natal,
+      ascendant: toZodiacPosition(100),
+      planets: natal.planets.map((p) => ({ ...p, house: 5 })),
+    };
+    const pureRes = computeTemperament(mockPureCancer, cancerOnlyCfg);
+    expect(pureRes.primary).toBe('phlegmatic');
+    expect(pureRes.percentages).toEqual({ choleric: 0, sanguine: 0, melancholic: 0, phlegmatic: 100 });
+    expect(pureRes.secondary).toBeNull();
+
+    // Regression: opposite cancellation case (e.g., Sanguine + Melancholic cancel partially while Choleric wins Calor/Umidez)
+    // Cancer ASC (-2,+2) won't happen here; build Gemini ASC (Sanguine +2,+2) + Jupiter (Sanguine +1,+1) + Saturn (Melancholic -1,-1) + Mars (Choleric +1,-1) + Sun (Choleric +1,-1) -> calor +4, umidez 0 OR add Mars + Sun + Saturn in H1 with Aries ASC
+    const mockCancellation = {
+      ...natal,
+      ascendant: toZodiacPosition(65), // Gemini: Sanguine (+2, +2)
+      planets: natal.planets.map((p) => {
+        if (p.id === 'jupiter') return { ...p, house: 1 }; // Sanguine (+1, +1) -> total San raw=3
+        if (p.id === 'saturn') return { ...p, house: 1 };  // Melancholic (-1, -1)
+        if (p.id === 'mercury') return { ...p, house: 1, accidental: p.accidental ? { ...p.accidental, oriental: false } : null }; // Melancholic (-1, -1) -> total Mel raw=2
+        if (p.id === 'mars') return { ...p, house: 1 };    // Choleric (+1, -1)
+        if (p.id === 'sun') return { ...p, house: 1 };     // Choleric (+1, -1) -> total Col raw=2
+        return { ...p, house: 5 };
+      }),
+    };
+    // Raw weights: Sanguine=3, Melancholic=2, Choleric=2, Phlegmatic=0
+    // Net Calor = +2 +1 -1 -1 +1 +1 = +3 (Quente)
+    // Net Umidez = +2 +1 -1 -1 -1 -1 = -1 (Seco) -> Primary MUST be Choleric AND Choleric MUST have highest %!
+    const cancelRes = computeTemperament(mockCancellation, cancerOnlyCfg);
+    expect(cancelRes.calorTotal).toBe(3);
+    expect(cancelRes.umidezTotal).toBe(-1);
+    expect(cancelRes.primary).toBe('choleric');
+    expect(cancelRes.secondary).toBe('sanguine');
+    assertConsistentTemperament(cancelRes);
+    expect(cancelRes.percentages.choleric).toBeGreaterThan(cancelRes.percentages.sanguine);
+
+    for (const method of ['twk_weighted', 'lilly_classic', 'greenbaum_ptolemy', 'frawley_applied', 'bonatti_medieval', 'zoller_medieval'] as const) {
+      const rep = computeTemperament(natal, { ...DEFAULT_TEMPERAMENT_CONFIG, method });
+      assertConsistentTemperament(rep);
+      expect(rep.pillars.length).toBeGreaterThanOrEqual(4);
+    }
   });
 });

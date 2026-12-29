@@ -1,4 +1,5 @@
 import { ASPECT_DEFS, CLASSICAL_PLANETS, DEFAULT_TEMPERAMENT_CONFIG, SIGNS } from './constants';
+import { computeAlmutenOfDegree, getTriplicityRulers } from './dignities';
 import { angularDistance, norm360 } from './math';
 import { computeAlmutenFiguris } from './primaryDirections';
 import type {
@@ -8,9 +9,60 @@ import type {
   TemperamentConfig,
   TemperamentFactor,
   TemperamentKind,
+  TemperamentMethodId,
   TemperamentPillarSummary,
   TemperamentReport,
 } from './types';
+
+export const TEMPERAMENT_METHODS: Array<{
+  id: TemperamentMethodId;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    id: 'twk_weighted',
+    label: 'Fórmula TWK — 5 Pilares (Peso ±2 / ±1)',
+    shortLabel: '5 Pilares (±2/±1)',
+    description: 'Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte (peso maior ±2, variáveis menores ±1).',
+  },
+  {
+    id: 'lilly_classic',
+    label: 'William Lilly (Christian Astrology, 1647)',
+    shortLabel: 'William Lilly',
+    description: 'Contagem clássica 1:1 com ASC, Regente, Casa 1/aspectos ao ASC, Lua, Fase Lunar, Estação e Almuten Figuris.',
+  },
+  {
+    id: 'greenbaum_ptolemy',
+    label: 'Ptolomeu / Dorian Greenbaum (Com Fases Solares)',
+    shortLabel: 'Ptolomeu / Greenbaum',
+    description: 'Inclui modificação dos planetas pela fase solar (orientalidade/ocidentalidade), ASC, Lua, Estação e Senhor da Genitura.',
+  },
+  {
+    id: 'frawley_applied',
+    label: 'John Frawley (The Real Astrology Applied)',
+    shortLabel: 'John Frawley',
+    description: 'Foco enxuto nos 4 núcleos: Ascendente + Casa 1, Regente do ASC, Lua (signo/fase/aspectos ≤ 5°) e Sol (estação/signo).',
+  },
+  {
+    id: 'bonatti_medieval',
+    label: 'Guido Bonatti / Ibn Ezra (Medieval)',
+    shortLabel: 'Bonatti / Ibn Ezra',
+    description: 'Considera ASC + Regente de Triplicidade do ASC pela seita, Regente, Lua, Estação, Almuten do ASC e Almuten Figuris.',
+  },
+  {
+    id: 'zoller_medieval',
+    label: 'Robert Zoller (Ponderado Medieval)',
+    shortLabel: 'Robert Zoller',
+    description: 'Peso 2 para Ascendente, Regente, Fase Lunar e Almuten Figuris; peso 1 para signos, Casa 1, Estação e aspectos à Lua.',
+  },
+  {
+    id: 'custom',
+    label: 'Fórmula Personalizada (Seus Pesos)',
+    shortLabel: 'Personalizada',
+    description: 'Personalize livremente pesos e pilares e salve como padrão da sua conta.',
+  },
+];
 
 interface SignedHumor {
   calorSign: 1 | -1;  // +1 = Quente, -1 = Frio
@@ -46,10 +98,46 @@ export function planetToHumor(pid: ClassicalPlanetId, oriental: boolean): Signed
     case 'saturn':
       return { calorSign: -1, umidezSign: -1, humorName: 'Melancólico (Terra)' };
     case 'mercury':
-      // Traditional Ptolemy / Lilly: Oriental = Air (Sanguine); Occidental = Earth (Melancholic)
       return oriental
         ? { calorSign: 1, umidezSign: 1, humorName: 'Sanguíneo (Mercúrio Oriental)' }
         : { calorSign: -1, umidezSign: -1, humorName: 'Melancólico (Mercúrio Ocidental)' };
+  }
+}
+
+/**
+ * Ptolemaic / Greenbaum solar-phase temperament modification for planets:
+ * - Oriental (rising before Sun) adds moisture/warmth to Saturn/Jupiter/Mars;
+ * - Occidental (setting after Sun) adds dryness/coldness to superior planets and moisture to inferior planets.
+ */
+function planetPhaseModifiedHumor(
+  pid: ClassicalPlanetId,
+  oriental: boolean
+): SignedHumor {
+  switch (pid) {
+    case 'saturn':
+      return oriental
+        ? { calorSign: -1, umidezSign: 1, humorName: 'Fleumático (♄ Oriental: Frio e Úmido)' }
+        : { calorSign: -1, umidezSign: -1, humorName: 'Melancólico (♄ Ocidental: Frio e Seco)' };
+    case 'jupiter':
+      return oriental
+        ? { calorSign: 1, umidezSign: 1, humorName: 'Sanguíneo (♃ Oriental: Quente e Úmido)' }
+        : { calorSign: 1, umidezSign: -1, humorName: 'Colérico (♃ Ocidental: Quente e mais Seco)' };
+    case 'mars':
+      return oriental
+        ? { calorSign: 1, umidezSign: -1, humorName: 'Colérico (♂ Oriental: Quente e Seco)' }
+        : { calorSign: 1, umidezSign: -1, humorName: 'Colérico (♂ Ocidental: Seco e Quente)' };
+    case 'venus':
+      return oriental
+        ? { calorSign: 1, umidezSign: 1, humorName: 'Sanguíneo (♀ Oriental: Quente e Úmido)' }
+        : { calorSign: -1, umidezSign: 1, humorName: 'Fleumático (♀ Ocidental: Frio e Úmido)' };
+    case 'mercury':
+      return oriental
+        ? { calorSign: 1, umidezSign: 1, humorName: 'Sanguíneo (☿ Oriental)' }
+        : { calorSign: -1, umidezSign: -1, humorName: 'Melancólico (☿ Ocidental)' };
+    case 'sun':
+      return { calorSign: 1, umidezSign: -1, humorName: 'Colérico (☉ Solar)' };
+    case 'moon':
+      return { calorSign: -1, umidezSign: 1, humorName: 'Fleumático (☽ Lunar)' };
   }
 }
 
@@ -178,9 +266,16 @@ const TEMPERAMENT_META: Record<
   },
 };
 
-function classifyFromBalance(calorTotal: number, umidezTotal: number) {
+type FourTemperamentKey = 'choleric' | 'sanguine' | 'melancholic' | 'phlegmatic';
+
+function classifyFromBalance(
+  calorTotal: number,
+  umidezTotal: number,
+  humorWeights: Record<FourTemperamentKey, number>
+) {
   let primary: TemperamentKind = 'balanced';
   let customName: string | null = null;
+  let isAxisTie = false;
 
   if (calorTotal > 0 && umidezTotal < 0) {
     primary = 'choleric';
@@ -193,33 +288,40 @@ function classifyFromBalance(calorTotal: number, umidezTotal: number) {
   } else if (calorTotal === 0 && umidezTotal === 0) {
     primary = 'balanced';
   } else if (calorTotal === 0) {
-    primary = umidezTotal > 0 ? 'sanguine' : 'melancholic';
-    customName =
-      umidezTotal > 0
-        ? 'Úmido Temperado (Sanguíneo / Fleumático)'
-        : 'Seco Temperado (Colérico / Melancólico)';
+    isAxisTie = true;
+    if (umidezTotal > 0) {
+      const phlegLeads = humorWeights.phlegmatic > humorWeights.sanguine;
+      primary = phlegLeads ? 'phlegmatic' : 'sanguine';
+      customName = phlegLeads
+        ? 'Úmido Temperado (Fleumático / Sanguíneo)'
+        : 'Úmido Temperado (Sanguíneo / Fleumático)';
+    } else {
+      const cholLeads = humorWeights.choleric >= humorWeights.melancholic;
+      primary = cholLeads ? 'choleric' : 'melancholic';
+      customName = cholLeads
+        ? 'Seco Temperado (Colérico / Melancólico)'
+        : 'Seco Temperado (Melancólico / Colérico)';
+    }
   } else {
-    primary = calorTotal > 0 ? 'choleric' : 'melancholic';
-    customName =
-      calorTotal > 0
-        ? 'Quente Temperado (Colérico / Sanguíneo)'
+    isAxisTie = true;
+    if (calorTotal > 0) {
+      const sangLeads = humorWeights.sanguine > humorWeights.choleric;
+      primary = sangLeads ? 'sanguine' : 'choleric';
+      customName = sangLeads
+        ? 'Quente Temperado (Sanguíneo / Colérico)'
+        : 'Quente Temperado (Colérico / Sanguíneo)';
+    } else {
+      const phlegLeads = humorWeights.phlegmatic > humorWeights.melancholic;
+      primary = phlegLeads ? 'phlegmatic' : 'melancholic';
+      customName = phlegLeads
+        ? 'Frio Temperado (Fleumático / Melancólico)'
         : 'Frio Temperado (Melancólico / Fleumático)';
+    }
   }
 
-  return { primary, customName, meta: TEMPERAMENT_META[primary] };
+  return { primary, customName, isAxisTie, meta: TEMPERAMENT_META[primary] };
 }
 
-/**
- * Computes the Traditional Temperament using either:
- *  - 'twk_weighted' (Default 5-Pillar Signed Calor/Umidez Formula: Major ±2, Minor ±1):
- *      1. Ascendente (signo peso maior; planetas na Casa 1 peso menor)
- *      2. Regente do Ascendente (natureza do planeta peso maior; signo + planetas em aspecto peso menor)
- *      3. Fase da Lua (fase tradicional peso maior; signo da Lua + planetas em aspecto peso menor)
- *      4. Estação do Sol (estação peso maior; signo do Sol + planetas em aspecto peso menor)
- *      5. Planeta Mais Forte / Mais Bem Dignificado (humor do planeta peso maior; signo + planetas em aspecto peso menor)
- *  - 'lilly_classic' (Equal-weight 1:1 William Lilly / Bonatti tally with Almuten Figuris & ASC aspects)
- *  - 'custom' (User-customized weights & toggled pillars saved as account default!)
- */
 export function computeTemperament(
   chart: CalculatedChart,
   configOverride?: TemperamentConfig
@@ -230,10 +332,7 @@ export function computeTemperament(
     ...(configOverride ?? {}),
   };
 
-  const isLilly = cfg.method === 'lilly_classic';
-  const majorW = isLilly ? 1 : Math.max(0.5, Number(cfg.majorWeight) || 2);
-  const minorW = isLilly ? 1 : Math.max(0.25, Number(cfg.minorWeight) || 1);
-
+  const method = cfg.method;
   const sun = chart.planets.find((p) => p.id === 'sun')!;
   const moon = chart.planets.find((p) => p.id === 'moon')!;
   const ascSign = SIGNS[chart.ascendant.signIndex];
@@ -251,11 +350,12 @@ export function computeTemperament(
     pillars.push({ id, title, calor, umidez, factors: list });
   };
 
-  const getAspectingClassical = (targetId: ClassicalPlanetId) => {
+  const getAspectingClassical = (targetId: ClassicalPlanetId, maxOrb?: number) => {
     return chart.aspects
       .filter(
         (a) =>
           (a.pointA === targetId || a.pointB === targetId) &&
+          (maxOrb === undefined || a.orb <= maxOrb) &&
           CLASSICAL_PLANETS.includes(
             (a.pointA === targetId ? a.pointB : a.pointA) as ClassicalPlanetId
           )
@@ -268,281 +368,329 @@ export function computeTemperament(
       .filter((x) => Boolean(x.planet));
   };
 
-  // === PILLAR 1: ASCENDANT ===
-  if (isLilly || cfg.useAscendant) {
-    const f: TemperamentFactor[] = [];
-    const ascHumor = elementToHumor(ascSign.element);
-    f.push(
-      buildFactor(
-        'Ascendente',
-        'Signo do Ascendente',
-        `${ascSign.glyph} ${ascSign.namePt} (${ascHumor.humorName})`,
-        ascHumor,
-        true,
-        majorW
-      )
-    );
-
-    if (isLilly || cfg.ascIncludeHouse1Planets) {
-      const h1Planets = classical.filter((p) => p.house === 1);
-      for (const p of h1Planets) {
-        const h = planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental));
-        f.push(
-          buildFactor(
-            'Ascendente',
-            'Planeta na Casa 1',
-            `${p.glyph} ${p.name} (${h.humorName})`,
-            h,
-            false,
-            minorW
-          )
-        );
-      }
+  const getAscAspectingPlanets = (maxOrb = 6.0) => {
+    const ptolemaicAngles = [0, 60, 90, 120, 180];
+    const hits: Array<{ planet: (typeof classical)[number]; angle: number }> = [];
+    for (const p of classical) {
+      if (p.house === 1) continue;
+      const dist = angularDistance(p.position.longitude, chart.ascendant.longitude);
+      const hit = ptolemaicAngles.find((a) => Math.abs(dist - a) <= maxOrb);
+      if (hit !== undefined) hits.push({ planet: p, angle: hit });
     }
+    return hits;
+  };
 
-    if (isLilly) {
-      const ptolemaicAngles = [0, 60, 90, 120, 180];
-      for (const p of classical) {
-        if (p.house === 1) continue;
-        const dist = angularDistance(p.position.longitude, chart.ascendant.longitude);
-        const hit = ptolemaicAngles.find((a) => Math.abs(dist - a) <= 6.0);
-        if (hit !== undefined) {
-          const h = planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental));
-          f.push(
-            buildFactor(
-              'Ascendente',
-              `Aspecto ao ASC (${hit}°)`,
-              `${p.glyph} ${p.name} (${h.humorName})`,
-              h,
-              false,
-              minorW
-            )
-          );
-        }
-      }
-    }
+  // --- METHOD-SPECIFIC PILLAR BUILDERS ---
+  if (method === 'twk_weighted' || method === 'custom') {
+    const majorW = Math.max(0.5, Number(cfg.majorWeight) || 2);
+    const minorW = Math.max(0.25, Number(cfg.minorWeight) || 1);
 
-    addPillar('ascendant', '1. Ascendente', f);
-  }
-
-  // === PILLAR 2: ASCENDANT RULER ===
-  if (isLilly || cfg.useAscRuler) {
-    const f: TemperamentFactor[] = [];
-    const rulerHumor = planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental));
-    f.push(
-      buildFactor(
-        'Regente do ASC',
-        'Elemento do Regente',
-        `${ascRuler.glyph} ${ascRuler.name} (${rulerHumor.humorName})`,
-        rulerHumor,
-        true,
-        majorW
-      )
-    );
-
-    if (isLilly || cfg.ascRulerIncludeSign) {
-      const rSign = SIGNS[ascRuler.position.signIndex];
-      const sh = elementToHumor(rSign.element);
+    // 1. Ascendente
+    if (cfg.useAscendant) {
+      const f: TemperamentFactor[] = [];
+      const ascHumor = elementToHumor(ascSign.element);
       f.push(
         buildFactor(
-          'Regente do ASC',
-          'Signo do Regente',
-          `${rSign.glyph} ${rSign.namePt} (${sh.humorName})`,
-          sh,
-          false,
-          minorW
-        )
-      );
-    }
-
-    if (!isLilly && cfg.ascRulerIncludeAspects) {
-      for (const { aspect, planet, otherId } of getAspectingClassical(ascRulerId)) {
-        const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
-        f.push(
-          buildFactor(
-            'Regente do ASC',
-            `Aspecto ao Regente (${ASPECT_DEFS[aspect.type].glyph})`,
-            `${planet.glyph} ${planet.name} (${ph.humorName})`,
-            ph,
-            false,
-            minorW
-          )
-        );
-      }
-    }
-
-    addPillar('asc_ruler', '2. Regente do Ascendente', f);
-  }
-
-  // === PILLAR 3: MOON PHASE ===
-  if (isLilly || cfg.useMoonPhase) {
-    const f: TemperamentFactor[] = [];
-    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
-    f.push(
-      buildFactor(
-        'Fase da Lua',
-        'Fase Lunar Tradicional',
-        phase.label,
-        phase.humor,
-        true,
-        majorW
-      )
-    );
-
-    if (isLilly || cfg.moonIncludeSign) {
-      const mSign = SIGNS[moon.position.signIndex];
-      const mh = elementToHumor(mSign.element);
-      f.push(
-        buildFactor(
-          'Fase da Lua',
-          'Signo da Lua',
-          `☽ em ${mSign.glyph} ${mSign.namePt} (${mh.humorName})`,
-          mh,
-          false,
-          minorW
-        )
-      );
-    }
-
-    if (isLilly || cfg.moonIncludeAspects) {
-      for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
-        const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
-        f.push(
-          buildFactor(
-            'Fase da Lua',
-            `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`,
-            `${planet.glyph} ${planet.name} (${ph.humorName})`,
-            ph,
-            false,
-            minorW
-          )
-        );
-      }
-    }
-
-    addPillar('moon_phase', '3. Fase da Lua', f);
-  }
-
-  // === PILLAR 4: SOLAR SEASON ===
-  if (isLilly || cfg.useSunSeason) {
-    const f: TemperamentFactor[] = [];
-    const season = sunSeasonHumor(sun.position.longitude);
-    f.push(
-      buildFactor(
-        'Estação do Sol',
-        'Estação do Ano',
-        season.label,
-        season.humor,
-        true,
-        majorW
-      )
-    );
-
-    if (!isLilly && cfg.sunIncludeSign) {
-      const sSign = SIGNS[sun.position.signIndex];
-      const sh = elementToHumor(sSign.element);
-      f.push(
-        buildFactor(
-          'Estação do Sol',
-          'Signo do Sol',
-          `☉ em ${sSign.glyph} ${sSign.namePt} (${sh.humorName})`,
-          sh,
-          false,
-          minorW
-        )
-      );
-    }
-
-    if (!isLilly && cfg.sunIncludeAspects) {
-      for (const { aspect, planet, otherId } of getAspectingClassical('sun')) {
-        const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
-        f.push(
-          buildFactor(
-            'Estação do Sol',
-            `Aspecto ao Sol (${ASPECT_DEFS[aspect.type].glyph})`,
-            `${planet.glyph} ${planet.name} (${ph.humorName})`,
-            ph,
-            false,
-            minorW
-          )
-        );
-      }
-    }
-
-    addPillar('sun_season', '4. Estação do Sol', f);
-  }
-
-  // === PILLAR 5: STRONGEST DIGNIFIED PLANET (OR ALMUTEN FIGURIS) ===
-  if (isLilly || cfg.useStrongestPlanet) {
-    const f: TemperamentFactor[] = [];
-    const useAlmuten = isLilly || cfg.strongestUseAlmutenInstead;
-
-    let strongestIds: ClassicalPlanetId[] = [];
-    if (useAlmuten) {
-      strongestIds = [computeAlmutenFiguris(chart).winner];
-    } else if (chart.strongestPlanetReport?.winners?.length > 0) {
-      strongestIds = chart.strongestPlanetReport.winners.map((w) => w.planetId);
-    } else {
-      strongestIds = [computeAlmutenFiguris(chart).winner];
-    }
-
-    // If tied between multiple strongest planets, share the pillar weight evenly or evaluate each cleanly
-    const splitDivisor = strongestIds.length > 1 ? strongestIds.length : 1;
-    const effMajor = Math.round((majorW / splitDivisor) * 100) / 100;
-    const effMinor = Math.round((minorW / splitDivisor) * 100) / 100;
-
-    for (const spId of strongestIds) {
-      const sp = chart.planets.find((p) => p.id === spId);
-      if (!sp) continue;
-      const sh = planetToHumor(spId, Boolean(sp.accidental?.oriental));
-      f.push(
-        buildFactor(
-          'Planeta Mais Forte',
-          useAlmuten ? 'Almuten Figuris' : 'Humor do Planeta Mais Forte',
-          `${sp.glyph} ${sp.name} (${sh.humorName})${splitDivisor > 1 ? ' · empate' : ''}`,
-          sh,
+          'Ascendente',
+          'Signo do Ascendente',
+          `${ascSign.glyph} ${ascSign.namePt} (${ascHumor.humorName})`,
+          ascHumor,
           true,
-          effMajor
+          majorW
         )
       );
-
-      if (!isLilly && cfg.strongestIncludeSign) {
-        const spSign = SIGNS[sp.position.signIndex];
-        const signH = elementToHumor(spSign.element);
-        f.push(
-          buildFactor(
-            'Planeta Mais Forte',
-            `Signo de ${sp.name}`,
-            `${spSign.glyph} ${spSign.namePt} (${signH.humorName})`,
-            signH,
-            false,
-            effMinor
-          )
-        );
-      }
-
-      if (!isLilly && cfg.strongestIncludeAspects) {
-        for (const { aspect, planet, otherId } of getAspectingClassical(spId)) {
-          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
-          f.push(
-            buildFactor(
-              'Planeta Mais Forte',
-              `Aspecto a ${sp.name} (${ASPECT_DEFS[aspect.type].glyph})`,
-              `${planet.glyph} ${planet.name} (${ph.humorName})`,
-              ph,
-              false,
-              effMinor
-            )
-          );
+      if (cfg.ascIncludeHouse1Planets) {
+        for (const p of classical.filter((x) => x.house === 1)) {
+          const h = planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental));
+          f.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name} (${h.humorName})`, h, false, minorW));
         }
       }
+      addPillar('ascendant', '1. Ascendente', f);
     }
 
-    addPillar(
-      'strongest_planet',
-      useAlmuten ? '5. Senhor da Genitura (Almuten)' : '5. Planeta Mais Forte',
-      f
-    );
+    // 2. Regente do Ascendente
+    if (cfg.useAscRuler) {
+      const f: TemperamentFactor[] = [];
+      const rulerHumor = planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental));
+      f.push(buildFactor('Regente do ASC', 'Elemento do Regente', `${ascRuler.glyph} ${ascRuler.name} (${rulerHumor.humorName})`, rulerHumor, true, majorW));
+      if (cfg.ascRulerIncludeSign) {
+        const rSign = SIGNS[ascRuler.position.signIndex];
+        const sh = elementToHumor(rSign.element);
+        f.push(buildFactor('Regente do ASC', 'Signo do Regente', `${rSign.glyph} ${rSign.namePt} (${sh.humorName})`, sh, false, minorW));
+      }
+      if (cfg.ascRulerIncludeAspects) {
+        for (const { aspect, planet, otherId } of getAspectingClassical(ascRulerId)) {
+          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          f.push(buildFactor('Regente do ASC', `Aspecto ao Regente (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
+        }
+      }
+      addPillar('asc_ruler', '2. Regente do Ascendente', f);
+    }
+
+    // 3. Fase da Lua
+    if (cfg.useMoonPhase) {
+      const f: TemperamentFactor[] = [];
+      const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+      f.push(buildFactor('Fase da Lua', 'Fase Lunar Tradicional', phase.label, phase.humor, true, majorW));
+      if (cfg.moonIncludeSign) {
+        const mSign = SIGNS[moon.position.signIndex];
+        const mh = elementToHumor(mSign.element);
+        f.push(buildFactor('Fase da Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt} (${mh.humorName})`, mh, false, minorW));
+      }
+      if (cfg.moonIncludeAspects) {
+        for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          f.push(buildFactor('Fase da Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
+        }
+      }
+      addPillar('moon_phase', '3. Fase da Lua', f);
+    }
+
+    // 4. Estação do Sol
+    if (cfg.useSunSeason) {
+      const f: TemperamentFactor[] = [];
+      const season = sunSeasonHumor(sun.position.longitude);
+      f.push(buildFactor('Estação do Sol', 'Estação do Ano', season.label, season.humor, true, majorW));
+      if (cfg.sunIncludeSign) {
+        const sSign = SIGNS[sun.position.signIndex];
+        const sh = elementToHumor(sSign.element);
+        f.push(buildFactor('Estação do Sol', 'Signo do Sol', `☉ em ${sSign.glyph} ${sSign.namePt} (${sh.humorName})`, sh, false, minorW));
+      }
+      if (cfg.sunIncludeAspects) {
+        for (const { aspect, planet, otherId } of getAspectingClassical('sun')) {
+          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          f.push(buildFactor('Estação do Sol', `Aspecto ao Sol (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
+        }
+      }
+      addPillar('sun_season', '4. Estação do Sol', f);
+    }
+
+    // 5. Planeta Mais Forte
+    if (cfg.useStrongestPlanet) {
+      const f: TemperamentFactor[] = [];
+      const useAlmuten = cfg.strongestUseAlmutenInstead;
+      let strongestIds: ClassicalPlanetId[] = useAlmuten
+        ? [computeAlmutenFiguris(chart).winner]
+        : chart.strongestPlanetReport?.winners?.length > 0
+          ? chart.strongestPlanetReport.winners.map((w) => w.planetId)
+          : [computeAlmutenFiguris(chart).winner];
+
+      const splitDivisor = strongestIds.length > 1 ? strongestIds.length : 1;
+      const effMajor = Math.round((majorW / splitDivisor) * 100) / 100;
+      const effMinor = Math.round((minorW / splitDivisor) * 100) / 100;
+
+      for (const spId of strongestIds) {
+        const sp = chart.planets.find((p) => p.id === spId);
+        if (!sp) continue;
+        const sh = planetToHumor(spId, Boolean(sp.accidental?.oriental));
+        f.push(buildFactor('Planeta Mais Forte', useAlmuten ? 'Almuten Figuris' : 'Humor do Planeta Mais Forte', `${sp.glyph} ${sp.name} (${sh.humorName})${splitDivisor > 1 ? ' · empate' : ''}`, sh, true, effMajor));
+        if (cfg.strongestIncludeSign) {
+          const spSign = SIGNS[sp.position.signIndex];
+          const signH = elementToHumor(spSign.element);
+          f.push(buildFactor('Planeta Mais Forte', `Signo de ${sp.name}`, `${spSign.glyph} ${spSign.namePt} (${signH.humorName})`, signH, false, effMinor));
+        }
+        if (cfg.strongestIncludeAspects) {
+          for (const { aspect, planet, otherId } of getAspectingClassical(spId)) {
+            const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+            f.push(buildFactor('Planeta Mais Forte', `Aspecto a ${sp.name} (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, effMinor));
+          }
+        }
+      }
+      addPillar('strongest_planet', useAlmuten ? '5. Senhor da Genitura (Almuten)' : '5. Planeta Mais Forte', f);
+    }
+  } else if (method === 'lilly_classic') {
+    // William Lilly (Christian Astrology, 1647) — equal 1:1 count
+    const fAsc: TemperamentFactor[] = [
+      buildFactor('Ascendente', 'Signo do Ascendente', `${ascSign.glyph} ${ascSign.namePt}`, elementToHumor(ascSign.element), true, 1),
+    ];
+    for (const p of classical.filter((x) => x.house === 1)) {
+      fAsc.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name}`, planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental)), false, 1));
+    }
+    for (const { planet, angle } of getAscAspectingPlanets(6.0)) {
+      fAsc.push(buildFactor('Ascendente', `Aspecto ao ASC (${angle}°)`, `${planet.glyph} ${planet.name}`, planetToHumor(planet.id as ClassicalPlanetId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('ascendant', '1. Ascendente & Casa 1', fAsc);
+
+    const rSign = SIGNS[ascRuler.position.signIndex];
+    addPillar('asc_ruler', '2. Regente do Ascendente', [
+      buildFactor('Regente', 'Signo do Regente', `${ascRuler.glyph} em ${rSign.glyph} ${rSign.namePt}`, elementToHumor(rSign.element), true, 1),
+      buildFactor('Regente', 'Natureza do Regente', `${ascRuler.glyph} ${ascRuler.name}`, planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental)), false, 1),
+    ]);
+
+    const mSign = SIGNS[moon.position.signIndex];
+    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+    const fMoon: TemperamentFactor[] = [
+      buildFactor('Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt}`, elementToHumor(mSign.element), true, 1),
+      buildFactor('Lua', 'Fase Lunar', phase.label, phase.humor, true, 1),
+    ];
+    for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+      fMoon.push(buildFactor('Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name}`, planetToHumor(otherId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('moon', '3. Lua (Signo, Fase & Aspectos)', fMoon);
+
+    const season = sunSeasonHumor(sun.position.longitude);
+    addPillar('season', '4. Estação do Ano', [
+      buildFactor('Estação', 'Quadrante Solar', season.label, season.humor, true, 1),
+    ]);
+
+    const almId = computeAlmutenFiguris(chart).winner;
+    const alm = chart.planets.find((p) => p.id === almId)!;
+    addPillar('almuten', '5. Senhor da Genitura (Almuten)', [
+      buildFactor('Almuten', 'Natureza do Almuten Figuris', `${alm.glyph} ${alm.name}`, planetToHumor(almId, Boolean(alm.accidental?.oriental)), true, 1),
+    ]);
+  } else if (method === 'greenbaum_ptolemy') {
+    // Ptolemy / Dorian Greenbaum — solar-phase modified planetary temperaments
+    const fAsc: TemperamentFactor[] = [
+      buildFactor('Ascendente', 'Signo do Ascendente', `${ascSign.glyph} ${ascSign.namePt}`, elementToHumor(ascSign.element), true, 1),
+    ];
+    for (const p of classical.filter((x) => x.house === 1)) {
+      fAsc.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name}`, planetPhaseModifiedHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental)), false, 1));
+    }
+    for (const { planet, angle } of getAscAspectingPlanets(6.0)) {
+      fAsc.push(buildFactor('Ascendente', `Aspecto ao ASC (${angle}°)`, `${planet.glyph} ${planet.name}`, planetPhaseModifiedHumor(planet.id as ClassicalPlanetId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('ascendant', '1. Ascendente (Ptolomeu/Greenbaum)', fAsc);
+
+    const rSign = SIGNS[ascRuler.position.signIndex];
+    addPillar('asc_ruler', '2. Regente do ASC (Signo + Fase Solar)', [
+      buildFactor('Regente', 'Signo do Regente', `${ascRuler.glyph} em ${rSign.glyph} ${rSign.namePt}`, elementToHumor(rSign.element), true, 1),
+      buildFactor('Regente', 'Fase Solar do Regente', `${ascRuler.glyph} (${ascRuler.accidental?.oriental ? 'Oriental' : 'Ocidental'})`, planetPhaseModifiedHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental)), false, 1),
+    ]);
+
+    const mSign = SIGNS[moon.position.signIndex];
+    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+    const fMoon: TemperamentFactor[] = [
+      buildFactor('Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt}`, elementToHumor(mSign.element), true, 1),
+      buildFactor('Lua', 'Fase da Lua', phase.label, phase.humor, true, 1),
+    ];
+    for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+      fMoon.push(buildFactor('Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} (${planet.accidental?.oriental ? 'Or.' : 'Oc.'})`, planetPhaseModifiedHumor(otherId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('moon', '3. Lua & Aspectos (Fase Solar)', fMoon);
+
+    const season = sunSeasonHumor(sun.position.longitude);
+    addPillar('season', '4. Estação Solar', [
+      buildFactor('Estação', 'Estação Tropical', season.label, season.humor, true, 1),
+    ]);
+
+    const almId = computeAlmutenFiguris(chart).winner;
+    const alm = chart.planets.find((p) => p.id === almId)!;
+    const almSign = SIGNS[alm.position.signIndex];
+    addPillar('almuten', '5. Senhor da Genitura', [
+      buildFactor('Almuten', 'Fase Solar do Senhor', `${alm.glyph} ${alm.name}`, planetPhaseModifiedHumor(almId, Boolean(alm.accidental?.oriental)), true, 1),
+      buildFactor('Almuten', 'Signo do Senhor', `${almSign.glyph} ${almSign.namePt}`, elementToHumor(almSign.element), false, 1),
+    ]);
+  } else if (method === 'frawley_applied') {
+    // John Frawley — streamlined 4-core traditional approach (tight 5° orbs on Moon)
+    const fAsc: TemperamentFactor[] = [
+      buildFactor('Ascendente', 'Signo do Ascendente', `${ascSign.glyph} ${ascSign.namePt}`, elementToHumor(ascSign.element), true, 2),
+    ];
+    for (const p of classical.filter((x) => x.house === 1)) {
+      fAsc.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name}`, planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental)), false, 1));
+    }
+    addPillar('ascendant', '1. Ascendente & Casa 1 (Frawley)', fAsc);
+
+    const rSign = SIGNS[ascRuler.position.signIndex];
+    addPillar('asc_ruler', '2. Regente do Ascendente', [
+      buildFactor('Regente', 'Signo do Regente', `${ascRuler.glyph} em ${rSign.glyph} ${rSign.namePt}`, elementToHumor(rSign.element), true, 1),
+      buildFactor('Regente', 'Natureza do Regente', `${ascRuler.glyph} ${ascRuler.name}`, planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental)), false, 1),
+    ]);
+
+    const mSign = SIGNS[moon.position.signIndex];
+    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+    const fMoon: TemperamentFactor[] = [
+      buildFactor('Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt}`, elementToHumor(mSign.element), true, 1),
+      buildFactor('Lua', 'Fase Lunar', phase.label, phase.humor, true, 1),
+    ];
+    for (const { aspect, planet, otherId } of getAspectingClassical('moon', 5.0)) {
+      fMoon.push(buildFactor('Lua', `Aspecto estreito à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name}`, planetToHumor(otherId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('moon', '3. Lua (Signo, Fase & Aspectos ≤ 5°)', fMoon);
+
+    const season = sunSeasonHumor(sun.position.longitude);
+    const sSign = SIGNS[sun.position.signIndex];
+    addPillar('sun', '4. Sol (Estação & Signo)', [
+      buildFactor('Sol', 'Estação do Ano', season.label, season.humor, true, 1),
+      buildFactor('Sol', 'Signo do Sol', `☉ em ${sSign.glyph} ${sSign.namePt}`, elementToHumor(sSign.element), false, 1),
+    ]);
+  } else if (method === 'bonatti_medieval') {
+    // Guido Bonatti / Ibn Ezra — includes Triplicity Lord of ASC + Almuten of ASC + Almuten Figuris
+    const tripRulers = getTriplicityRulers(ascSign.index, 'dorothean');
+    const ascTripId = chart.sect === 'diurnal' ? tripRulers[0] : tripRulers[1];
+    const ascTripPlanet = chart.planets.find((p) => p.id === ascTripId)!;
+    const fAsc: TemperamentFactor[] = [
+      buildFactor('Ascendente', 'Signo do Ascendente', `${ascSign.glyph} ${ascSign.namePt}`, elementToHumor(ascSign.element), true, 2),
+      buildFactor('Ascendente', 'Regente da Triplicidade do ASC', `${ascTripPlanet.glyph} ${ascTripPlanet.name}`, planetToHumor(ascTripId, Boolean(ascTripPlanet.accidental?.oriental)), false, 1),
+    ];
+    for (const p of classical.filter((x) => x.house === 1)) {
+      fAsc.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name}`, planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental)), false, 1));
+    }
+    addPillar('ascendant', '1. Ascendente & Triplicidade (Bonatti)', fAsc);
+
+    const rSign = SIGNS[ascRuler.position.signIndex];
+    const ascAlmutenId = computeAlmutenOfDegree(chart.ascendant.longitude, chart.sect, chart.settings).almuten;
+    const ascAlmuten = chart.planets.find((p) => p.id === ascAlmutenId)!;
+    addPillar('asc_ruler', '2. Regente & Almuten do ASC', [
+      buildFactor('Regente', 'Regente do ASC', `${ascRuler.glyph} ${ascRuler.name}`, planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental)), true, 1),
+      buildFactor('Regente', 'Signo do Regente', `${rSign.glyph} ${rSign.namePt}`, elementToHumor(rSign.element), false, 1),
+      buildFactor('Regente', 'Almuten do Grau do ASC', `${ascAlmuten.glyph} ${ascAlmuten.name}`, planetToHumor(ascAlmutenId, Boolean(ascAlmuten.accidental?.oriental)), false, 1),
+    ]);
+
+    const mSign = SIGNS[moon.position.signIndex];
+    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+    const fMoon: TemperamentFactor[] = [
+      buildFactor('Lua', 'Fase Lunar', phase.label, phase.humor, true, 1),
+      buildFactor('Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt}`, elementToHumor(mSign.element), false, 1),
+    ];
+    for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+      fMoon.push(buildFactor('Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name}`, planetToHumor(otherId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('moon', '3. Lua (Bonatti / Ibn Ezra)', fMoon);
+
+    const season = sunSeasonHumor(sun.position.longitude);
+    const almId = computeAlmutenFiguris(chart).winner;
+    const alm = chart.planets.find((p) => p.id === almId)!;
+    addPillar('season_almuten', '4. Estação & Almuten Figuris', [
+      buildFactor('Estação', 'Estação Solar', season.label, season.humor, true, 1),
+      buildFactor('Almuten', 'Almuten Figuris (Ibn Ezra)', `${alm.glyph} ${alm.name}`, planetToHumor(almId, Boolean(alm.accidental?.oriental)), true, 2),
+    ]);
+  } else if (method === 'zoller_medieval') {
+    // Robert Zoller — weighted medieval tally (weight 2 on ASC, Ruler, Moon Phase, Almuten Figuris)
+    const fAsc: TemperamentFactor[] = [
+      buildFactor('Ascendente', 'Signo do Ascendente', `${ascSign.glyph} ${ascSign.namePt}`, elementToHumor(ascSign.element), true, 2),
+    ];
+    for (const p of classical.filter((x) => x.house === 1)) {
+      fAsc.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name}`, planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental)), false, 1));
+    }
+    addPillar('ascendant', '1. Ascendente (Zoller)', fAsc);
+
+    const rSign = SIGNS[ascRuler.position.signIndex];
+    addPillar('asc_ruler', '2. Regente do ASC', [
+      buildFactor('Regente', 'Natureza do Regente', `${ascRuler.glyph} ${ascRuler.name}`, planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental)), true, 2),
+      buildFactor('Regente', 'Signo do Regente', `${rSign.glyph} ${rSign.namePt}`, elementToHumor(rSign.element), false, 1),
+    ]);
+
+    const mSign = SIGNS[moon.position.signIndex];
+    const phase = moonPhaseHumor(sun.position.longitude, moon.position.longitude);
+    const fMoon: TemperamentFactor[] = [
+      buildFactor('Lua', 'Fase Lunar', phase.label, phase.humor, true, 2),
+      buildFactor('Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt}`, elementToHumor(mSign.element), false, 1),
+    ];
+    for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+      fMoon.push(buildFactor('Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name}`, planetToHumor(otherId, Boolean(planet.accidental?.oriental)), false, 1));
+    }
+    addPillar('moon', '3. Lua (Fase peso 2)', fMoon);
+
+    const season = sunSeasonHumor(sun.position.longitude);
+    addPillar('season', '4. Estação do Ano', [
+      buildFactor('Estação', 'Estação Solar', season.label, season.humor, false, 1),
+    ]);
+
+    const almId = computeAlmutenFiguris(chart).winner;
+    const alm = chart.planets.find((p) => p.id === almId)!;
+    addPillar('almuten', '5. Senhor da Genitura (Peso 2)', [
+      buildFactor('Almuten', 'Almuten Figuris', `${alm.glyph} ${alm.name}`, planetToHumor(almId, Boolean(alm.accidental?.oriental)), true, 2),
+    ]);
   }
 
   const factors = pillars.flatMap((p) => p.factors);
@@ -555,10 +703,7 @@ export function computeTemperament(
   const moist = round2(factors.reduce((s, f) => s + f.moist, 0));
   const dry = round2(factors.reduce((s, f) => s + f.dry, 0));
 
-  const { primary, customName, meta } = classifyFromBalance(calorTotal, umidezTotal);
-
-  // Compute exact weighted share of each of the 4 humors (Colérico, Sanguíneo, Melancólico, Fleumático)
-  const humorWeights = {
+  const humorWeights: Record<FourTemperamentKey, number> = {
     choleric: 0,
     sanguine: 0,
     melancholic: 0,
@@ -571,22 +716,58 @@ export function computeTemperament(
     else if (f.calor < 0 && f.umidez > 0) humorWeights.phlegmatic += f.weight;
   }
 
-  const totalW =
-    humorWeights.choleric +
-    humorWeights.sanguine +
-    humorWeights.melancholic +
-    humorWeights.phlegmatic;
+  const { primary, customName, isAxisTie, meta } = classifyFromBalance(
+    calorTotal,
+    umidezTotal,
+    humorWeights
+  );
 
-  // Largest-remainder rounding so the 4 percentages always sum cleanly to 100%
-  const fourKeys = ['choleric', 'sanguine', 'melancholic', 'phlegmatic'] as const;
-  const percentages = { choleric: 25, sanguine: 25, melancholic: 25, phlegmatic: 25 };
-  if (totalW > 0) {
+  // Joint humoral percentages from the two primary quality axes:
+  //   Colérico = P(Quente) × P(Seco)
+  //   Sanguíneo = P(Quente) × P(Úmido)
+  //   Melancólico = P(Frio) × P(Seco)
+  //   Fleumático = P(Frio) × P(Úmido)
+  // This mathematically guarantees that opposite qualities cancel consistently across both
+  // axes and that the primary temperament ALWAYS holds the highest percentage (and the
+  // secondary temperament ALWAYS holds the 2nd highest percentage).
+  const totalThermal = hot + cold;
+  const totalMoisture = moist + dry;
+  const pHot = totalThermal > 0 ? hot / totalThermal : 0.5;
+  const pCold = totalThermal > 0 ? cold / totalThermal : 0.5;
+  const pMoist = totalMoisture > 0 ? moist / totalMoisture : 0.5;
+  const pDry = totalMoisture > 0 ? dry / totalMoisture : 0.5;
+
+  const exactScores: Record<FourTemperamentKey, number> = {
+    choleric: pHot * pDry * 100,
+    sanguine: pHot * pMoist * 100,
+    melancholic: pCold * pDry * 100,
+    phlegmatic: pCold * pMoist * 100,
+  };
+
+  const fourKeys: readonly FourTemperamentKey[] = [
+    'choleric',
+    'sanguine',
+    'melancholic',
+    'phlegmatic',
+  ];
+  const percentages: Record<FourTemperamentKey, number> = {
+    choleric: 25,
+    sanguine: 25,
+    melancholic: 25,
+    phlegmatic: 25,
+  };
+
+  if (totalThermal > 0 || totalMoisture > 0) {
     const rawPcts = fourKeys.map((k) => {
-      const exact = (humorWeights[k] / totalW) * 100;
-      return { key: k, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
+      const exact = exactScores[k];
+      return { key: k, exact, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
     });
-    let remSum = 100 - rawPcts.reduce((s, x) => s + x.floor, 0);
-    const byRem = [...rawPcts].sort((a, b) => b.rem - a.rem);
+    const remSum = 100 - rawPcts.reduce((s, x) => s + x.floor, 0);
+    const byRem = [...rawPcts].sort((a, b) => {
+      if (Math.abs(b.rem - a.rem) > 1e-9) return b.rem - a.rem;
+      if (Math.abs(b.exact - a.exact) > 1e-9) return b.exact - a.exact;
+      return humorWeights[b.key] - humorWeights[a.key];
+    });
     for (let i = 0; i < remSum; i++) {
       byRem[i % byRem.length].floor += 1;
     }
@@ -595,26 +776,36 @@ export function computeTemperament(
     }
   }
 
-  // Determine Secondary Temperament (highest weighted humor other than Primary;
-  // breaks ties by the stronger surviving net axis: Calor vs Umidez)
-  const candidates = fourKeys
-    .filter((k) => k !== primary && humorWeights[k] > 0)
-    .sort((a, b) => {
-      if (humorWeights[b] !== humorWeights[a]) return humorWeights[b] - humorWeights[a];
-      // Tie-break by proximity to net Calor/Umidez vector
-      const axisAffinity = (k: (typeof fourKeys)[number]) => {
-        const cSign = k === 'choleric' || k === 'sanguine' ? 1 : -1;
-        const uSign = k === 'sanguine' || k === 'phlegmatic' ? 1 : -1;
-        return cSign * calorTotal + uSign * umidezTotal;
-      };
-      return axisAffinity(b) - axisAffinity(a);
-    });
+  let secondary: TemperamentKind | null = null;
+  let secondaryNamePt: string | null = null;
 
-  const secondary: TemperamentKind | null = candidates[0] ?? null;
-  const secondaryNamePt = secondary ? TEMPERAMENT_META[secondary].namePt : null;
+  if (primary !== 'balanced' && !isAxisTie) {
+    const others = fourKeys
+      .filter((k) => k !== primary && exactScores[k] > 1e-9)
+      .sort((a, b) => {
+        if (Math.abs(exactScores[b] - exactScores[a]) > 1e-9) {
+          return exactScores[b] - exactScores[a];
+        }
+        return humorWeights[b] - humorWeights[a];
+      });
+
+    if (others.length > 0) {
+      const best = others[0];
+      const runnerUp = others[1];
+      const isExactSecondaryTie =
+        runnerUp !== undefined &&
+        Math.abs(exactScores[best] - exactScores[runnerUp]) <= 1e-9 &&
+        Math.abs(humorWeights[best] - humorWeights[runnerUp]) <= 1e-9;
+
+      secondary = best;
+      secondaryNamePt = isExactSecondaryTie
+        ? `${TEMPERAMENT_META[best].namePt} / ${TEMPERAMENT_META[runnerUp].namePt}`
+        : TEMPERAMENT_META[best].namePt;
+    }
+  }
 
   return {
-    method: cfg.method,
+    method,
     primary,
     secondary,
     namePt: customName ?? meta.namePt,
