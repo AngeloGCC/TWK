@@ -148,10 +148,16 @@ export async function signUpCloud(
   const rawHandle = handle?.trim() ? handle.trim() : makeHandle(cleanName);
   const cleanHandle = (rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`).toLowerCase();
 
+  const redirectUrl =
+    typeof window !== 'undefined' && window.location.protocol.startsWith('http')
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://angelogcc.github.io/TWK/';
+
   const { data, error } = await client.auth.signUp({
     email: email.trim(),
     password,
     options: {
+      emailRedirectTo: redirectUrl,
       data: { name: cleanName, handle: cleanHandle },
     },
   });
