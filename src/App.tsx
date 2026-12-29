@@ -959,6 +959,7 @@ export default function App() {
                     chart={primaryChart}
                     selection={selection}
                     onSelect={setSelection}
+                    onUpdateSettings={handleUpdateSettings}
                     onChangeChartTime={updateActiveTabInput}
                     onSaveRectifiedChart={handleSaveActiveChartTime}
                     onOpenSecondaryChart={attachSecondaryChart}

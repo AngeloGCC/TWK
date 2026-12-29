@@ -10,6 +10,7 @@ import type {
   ModalityType,
   PlanetId,
   SignIndex,
+  TemperamentConfig,
   TermSystemId,
   TraditionPresetId,
   TriplicitySystemId,
@@ -362,6 +363,27 @@ export const LUNAR_MANSIONS: LunarMansionInfo[] = [
   { number: 28, arabicName: 'Batn al-Hut', portugueseName: 'Ventre do Peixe', startDeg: 347.143, endDeg: 360, quality: 'Multiplicação de bens, casamento, harmonia' },
 ];
 
+export const DEFAULT_TEMPERAMENT_CONFIG: TemperamentConfig = {
+  method: 'twk_weighted',
+  majorWeight: 2,
+  minorWeight: 1,
+  useAscendant: true,
+  ascIncludeHouse1Planets: true,
+  useAscRuler: true,
+  ascRulerIncludeSign: true,
+  ascRulerIncludeAspects: true,
+  useMoonPhase: true,
+  moonIncludeSign: true,
+  moonIncludeAspects: true,
+  useSunSeason: true,
+  sunIncludeSign: true,
+  sunIncludeAspects: true,
+  useStrongestPlanet: true,
+  strongestUseAlmutenInstead: false,
+  strongestIncludeSign: true,
+  strongestIncludeAspects: true,
+};
+
 export const DEFAULT_SETTINGS: ChartSettings = {
   houseSystem: 'placidus',
   zodiac: 'tropical',
@@ -393,6 +415,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   showLotsOnWheel: true,
   chartStyle: 'circular',
   presetId: 'classic_placidus',
+  temperamentConfig: DEFAULT_TEMPERAMENT_CONFIG,
 };
 
 export const TRADITION_PRESETS: Record<

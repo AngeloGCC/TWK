@@ -4,7 +4,7 @@ import { WORLD_CAPITALS } from '../../data/cities';
 import { findNearestOfflineCity, makeCurrentMomentChartInput } from '../../data/geolocation';
 import { decodeChartShareCode, encodeChartShareCode } from '../../storage/db';
 import { calculateChart } from '../chartCalculator';
-import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, TERMS } from '../constants';
+import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, DEFAULT_TEMPERAMENT_CONFIG, TERMS } from '../constants';
 import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
 import { scanElectionalWindows } from '../elections';
 import { formatFixedStarPosition, parseZodiacString, toZodiacPosition } from '../math';
@@ -18,6 +18,7 @@ import {
   computeEclipsesForYear,
   computeSolarReturn,
 } from '../returnsAndMundane';
+import { computeTemperament } from '../temperament';
 import {
   computeAnnualProfections,
   computeFirdaria,
@@ -444,18 +445,51 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     expect(prevMin.hour).toBe(23);
     expect(prevMin.minute).toBe(59);
 
-    // Traditional Natal Temperament calculation (Lilly / Bonatti / Zoller)
-    expect(natal.temperament.factors.length).toBeGreaterThanOrEqual(7);
-    expect(natal.temperament.totals.hot + natal.temperament.totals.cold).toBeGreaterThan(0);
-    expect(natal.temperament.totals.moist + natal.temperament.totals.dry).toBeGreaterThan(0);
-    expect(natal.temperament.thermalBalance).toBe(
-      natal.temperament.totals.hot - natal.temperament.totals.cold
-    );
-    expect(natal.temperament.moistureBalance).toBe(
-      natal.temperament.totals.moist - natal.temperament.totals.dry
-    );
-    expect(['choleric', 'sanguine', 'melancholic', 'phlegmatic', 'balanced']).toContain(
-      natal.temperament.primary
-    );
+    // Traditional 5-Pillar Signed Calor/Umidez Temperament calculation (TWK weighted + customizable)
+    expect(natal.temperament.pillars).toHaveLength(5);
+    expect(natal.temperament.calorTotal).toBe(natal.temperament.totals.hot - natal.temperament.totals.cold);
+    expect(natal.temperament.umidezTotal).toBe(natal.temperament.totals.moist - natal.temperament.totals.dry);
+
+    // Exact User Example 1: Cancer ASC (phlegmatic: -2 calor, +2 umidez) + Mars in House 1 (choleric: +1 calor, -1 umidez) -> (-1 calor, +1 umidez)
+    const cancerOnlyCfg = {
+      ...DEFAULT_TEMPERAMENT_CONFIG,
+      useAscendant: true,
+      ascIncludeHouse1Planets: true,
+      useAscRuler: false,
+      useMoonPhase: false,
+      useSunSeason: false,
+      useStrongestPlanet: false,
+    };
+    const mockCancerMars = {
+      ...natal,
+      ascendant: toZodiacPosition(100), // 10° Cancer
+      planets: natal.planets.map((p) => ({
+        ...p,
+        house: p.id === 'mars' ? 1 : 5,
+      })),
+    };
+    const ex1 = computeTemperament(mockCancerMars, cancerOnlyCfg);
+    expect(ex1.calorTotal).toBe(-1);
+    expect(ex1.umidezTotal).toBe(1);
+    expect(ex1.primary).toBe('phlegmatic');
+
+    // Exact User Example 2: Cancer ASC + Mars & Moon in House 1 -> Mars (+1,-1) and Moon (-1,+1) cancel out -> (-2 calor, +2 umidez)
+    const mockCancerMarsMoon = {
+      ...natal,
+      ascendant: toZodiacPosition(100), // 10° Cancer
+      planets: natal.planets.map((p) => ({
+        ...p,
+        house: p.id === 'mars' || p.id === 'moon' ? 1 : 5,
+      })),
+    };
+    const ex2 = computeTemperament(mockCancerMarsMoon, cancerOnlyCfg);
+    expect(ex2.calorTotal).toBe(-2);
+    expect(ex2.umidezTotal).toBe(2);
+    expect(ex2.primary).toBe('phlegmatic');
+
+    // Custom weights override test (e.g. majorWeight = 3, minorWeight = 1)
+    const exCustom = computeTemperament(mockCancerMars, { ...cancerOnlyCfg, method: 'custom', majorWeight: 3, minorWeight: 1 });
+    expect(exCustom.calorTotal).toBe(-2);
+    expect(exCustom.umidezTotal).toBe(2);
   });
 });

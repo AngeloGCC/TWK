@@ -44,6 +44,33 @@ export type NodeModeId = 'mean' | 'true';
 export type FirdariaNocturnalMode = 'bonatti' | 'abumashar';
 export type FortuneFormulaMode = 'traditional' | 'ptolemaic';
 export type OuterPlanetMode = 'moving_stars' | 'hidden' | 'all';
+export type TemperamentMethodId = 'twk_weighted' | 'lilly_classic' | 'custom';
+
+export interface TemperamentConfig {
+  method: TemperamentMethodId;
+  majorWeight: number; // default 2
+  minorWeight: number; // default 1
+  // Pillar 1: Ascendant
+  useAscendant: boolean;
+  ascIncludeHouse1Planets: boolean;
+  // Pillar 2: Ascendant Ruler
+  useAscRuler: boolean;
+  ascRulerIncludeSign: boolean;
+  ascRulerIncludeAspects: boolean;
+  // Pillar 3: Moon Phase
+  useMoonPhase: boolean;
+  moonIncludeSign: boolean;
+  moonIncludeAspects: boolean;
+  // Pillar 4: Solar Season
+  useSunSeason: boolean;
+  sunIncludeSign: boolean;
+  sunIncludeAspects: boolean;
+  // Pillar 5: Strongest Dignified Planet
+  useStrongestPlanet: boolean;
+  strongestUseAlmutenInstead: boolean;
+  strongestIncludeSign: boolean;
+  strongestIncludeAspects: boolean;
+}
 
 export type TraditionPresetId =
   | 'classic_placidus'
@@ -77,6 +104,7 @@ export interface ChartSettings {
   showLotsOnWheel: boolean;
   chartStyle: 'circular' | 'square';
   presetId: TraditionPresetId;
+  temperamentConfig: TemperamentConfig;
 }
 
 export interface ChartInput {
@@ -367,29 +395,46 @@ export interface StrongestPlanetReport {
 export type TemperamentKind = 'choleric' | 'sanguine' | 'melancholic' | 'phlegmatic' | 'balanced';
 
 export interface TemperamentFactor {
+  pillar: string;
   source: string;
   detail: string;
+  isMajor: boolean;
+  weight: number;
+  calor: number;   // signed: + = quente, - = frio
+  umidez: number;  // signed: + = úmido, - = seco
   hot: number;
   cold: number;
   moist: number;
   dry: number;
 }
 
+export interface TemperamentPillarSummary {
+  id: string;
+  title: string;
+  calor: number;
+  umidez: number;
+  factors: TemperamentFactor[];
+}
+
 export interface TemperamentReport {
+  method: TemperamentMethodId;
   primary: TemperamentKind;
   namePt: string;
   elementPt: string;
   humorPt: string;
   color: string;
   description: string;
+  calorTotal: number;   // signed net heat
+  umidezTotal: number;  // signed net moisture
   totals: {
     hot: number;
     cold: number;
     moist: number;
     dry: number;
   };
-  thermalBalance: number;   // hot - cold
-  moistureBalance: number;  // moist - dry
+  thermalBalance: number;   // hot - cold (= calorTotal)
+  moistureBalance: number;  // moist - dry (= umidezTotal)
+  pillars: TemperamentPillarSummary[];
   factors: TemperamentFactor[];
 }
 

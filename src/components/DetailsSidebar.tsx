@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   ASPECT_DEFS,
   CLASSICAL_PLANETS,
+  DEFAULT_TEMPERAMENT_CONFIG,
   getFaceRuler,
   PLANETS,
   SIGNS,
@@ -30,8 +31,11 @@ import type {
   ArabicPartDefinition,
   CalculatedChart,
   ChartInput,
+  ChartSettings,
   ClassicalPlanetId,
   SignIndex,
+  TemperamentConfig,
+  TemperamentMethodId,
   ZodiacalReleasingPeriod,
 } from '../engine/types';
 import type { WheelSelection } from './ChartWheel';
@@ -41,6 +45,7 @@ interface DetailsSidebarProps {
   chart: CalculatedChart;
   selection: WheelSelection | null;
   onSelect: (sel: WheelSelection | null) => void;
+  onUpdateSettings: (patch: Partial<ChartSettings>) => void;
   onChangeChartTime: (updated: ChartInput) => void;
   onSaveRectifiedChart: () => Promise<void>;
   onOpenSecondaryChart: (secondary: ChartInput, label: string) => void;
@@ -70,6 +75,7 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
   chart,
   selection,
   onSelect,
+  onUpdateSettings,
   onChangeChartTime,
   onSaveRectifiedChart,
   onOpenSecondaryChart,
@@ -84,6 +90,22 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
   const [rectBaseline, setRectBaseline] = useState<ChartInput | null>(null);
   const [rectOffsetMin, setRectOffsetMin] = useState<number>(0);
   const [rectSavedMsg, setRectSavedMsg] = useState<string | null>(null);
+  const [showTempCustom, setShowTempCustom] = useState(false);
+  const [tempSavedMsg, setTempSavedMsg] = useState(false);
+
+  const tempCfg: TemperamentConfig = {
+    ...DEFAULT_TEMPERAMENT_CONFIG,
+    ...(chart.settings.temperamentConfig ?? {}),
+  };
+
+  const patchTemperamentConfig = (patch: Partial<TemperamentConfig>, markSaved = false) => {
+    const next: TemperamentConfig = { ...tempCfg, ...patch };
+    onUpdateSettings({ temperamentConfig: next });
+    if (markSaved) {
+      setTempSavedMsg(true);
+      setTimeout(() => setTempSavedMsg(false), 2200);
+    }
+  };
 
   // Interactive states for forecasting panels
   const currentAge = Math.max(
@@ -479,13 +501,18 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
               </div>
             </div>
 
-            {/* Traditional Natal Temperament Card (Lilly / Bonatti / Zoller) */}
+            {/* Traditional Natal Temperament Card (5-Pillar Signed Calor/Umidez + Custom Default) */}
             <details className="twk-panel rounded-lg p-2.5 border-l-2" style={{ borderLeftColor: chart.temperament.color }}>
               <summary className="cursor-pointer list-none">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)]">
-                      Temperamento (Lilly / Bonatti / Zoller)
+                      Temperamento ·{' '}
+                      {tempCfg.method === 'twk_weighted'
+                        ? `5 Pilares (±${tempCfg.majorWeight}/±${tempCfg.minorWeight})`
+                        : tempCfg.method === 'lilly_classic'
+                          ? 'Lilly / Bonatti'
+                          : 'Personalizado'}
                     </div>
                     <div className="text-sm font-bold mt-0.5 flex items-center gap-1.5" style={{ color: chart.temperament.color }}>
                       {chart.temperament.namePt}
@@ -494,58 +521,211 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                       </span>
                     </div>
                   </div>
-                  <span className="text-[10px] text-[var(--twk-gold)] underline">Detalhes ▾</span>
+                  <span className="text-[10px] text-[var(--twk-gold)] underline shrink-0">Detalhes / Config ▾</span>
                 </div>
-                <div className="mt-1.5 grid grid-cols-4 gap-1 font-mono-deg text-[10.5px] text-center">
-                  <div className="rounded bg-rose-500/15 text-rose-300 py-0.5">Q: {chart.temperament.totals.hot}</div>
-                  <div className="rounded bg-sky-500/15 text-sky-300 py-0.5">F: {chart.temperament.totals.cold}</div>
-                  <div className="rounded bg-indigo-500/15 text-indigo-300 py-0.5">U: {chart.temperament.totals.moist}</div>
-                  <div className="rounded bg-amber-500/15 text-amber-300 py-0.5">S: {chart.temperament.totals.dry}</div>
-                </div>
-                <div className="mt-1 text-[10.5px] text-[var(--twk-text-muted)] flex justify-between font-mono-deg">
-                  <span>
-                    Térmico: <strong className="text-[var(--twk-text)]">{chart.temperament.thermalBalance > 0 ? `Quente (+${chart.temperament.thermalBalance})` : chart.temperament.thermalBalance < 0 ? `Frio (${chart.temperament.thermalBalance})` : 'Temperado (0)'}</strong>
-                  </span>
-                  <span>
-                    Umidade: <strong className="text-[var(--twk-text)]">{chart.temperament.moistureBalance > 0 ? `Úmido (+${chart.temperament.moistureBalance})` : chart.temperament.moistureBalance < 0 ? `Seco (${chart.temperament.moistureBalance})` : 'Temperado (0)'}</strong>
-                  </span>
+
+                {/* Signed Calor & Umidez Net Totals */}
+                <div className="mt-1.5 grid grid-cols-2 gap-1.5 font-mono-deg text-[11px]">
+                  <div className="rounded bg-[var(--twk-surface)] px-2 py-1 flex justify-between items-center">
+                    <span className="text-[var(--twk-text-muted)]">Calor:</span>
+                    <strong className={chart.temperament.calorTotal > 0 ? 'text-rose-300' : chart.temperament.calorTotal < 0 ? 'text-sky-300' : 'text-[var(--twk-gold)]'}>
+                      {chart.temperament.calorTotal > 0 ? `+${chart.temperament.calorTotal}` : chart.temperament.calorTotal}{' '}
+                      <span className="font-sans text-[10px] font-normal">
+                        ({chart.temperament.calorTotal > 0 ? 'Quente' : chart.temperament.calorTotal < 0 ? 'Frio' : 'Neutro'})
+                      </span>
+                    </strong>
+                  </div>
+                  <div className="rounded bg-[var(--twk-surface)] px-2 py-1 flex justify-between items-center">
+                    <span className="text-[var(--twk-text-muted)]">Umidez:</span>
+                    <strong className={chart.temperament.umidezTotal > 0 ? 'text-indigo-300' : chart.temperament.umidezTotal < 0 ? 'text-amber-300' : 'text-[var(--twk-gold)]'}>
+                      {chart.temperament.umidezTotal > 0 ? `+${chart.temperament.umidezTotal}` : chart.temperament.umidezTotal}{' '}
+                      <span className="font-sans text-[10px] font-normal">
+                        ({chart.temperament.umidezTotal > 0 ? 'Úmido' : chart.temperament.umidezTotal < 0 ? 'Seco' : 'Neutro'})
+                      </span>
+                    </strong>
+                  </div>
                 </div>
               </summary>
 
-              <div className="mt-2.5 pt-2 border-t border-[var(--twk-border-subtle)] space-y-2 text-[10.5px]">
+              <div className="mt-2.5 pt-2 border-t border-[var(--twk-border-subtle)] space-y-2.5 text-[10.5px]">
                 <p className="text-[var(--twk-text-muted)]">{chart.temperament.description}</p>
-                <table className="w-full text-[10px]">
-                  <thead>
-                    <tr className="border-b border-[var(--twk-border)] text-[var(--twk-text-muted)]">
-                      <th className="text-left py-1">Fator</th>
-                      <th className="text-center py-1 w-6">Q</th>
-                      <th className="text-center py-1 w-6">F</th>
-                      <th className="text-center py-1 w-6">U</th>
-                      <th className="text-center py-1 w-6">S</th>
-                    </tr>
-                  </thead>
-                  <tbody className="font-mono-deg">
-                    {chart.temperament.factors.map((f, idx) => (
-                      <tr key={idx} className="border-b border-[var(--twk-border-subtle)]/40">
-                        <td className="py-1 font-sans">
-                          <div className="font-medium">{f.source}</div>
-                          <div className="text-[9.5px] text-[var(--twk-text-muted)]">{f.detail}</div>
-                        </td>
-                        <td className="text-center text-rose-300">{f.hot || '·'}</td>
-                        <td className="text-center text-sky-300">{f.cold || '·'}</td>
-                        <td className="text-center text-indigo-300">{f.moist || '·'}</td>
-                        <td className="text-center text-amber-300">{f.dry || '·'}</td>
-                      </tr>
-                    ))}
-                    <tr className="font-bold text-[var(--twk-gold)]">
-                      <td className="py-1 font-sans">TOTAL</td>
-                      <td className="text-center">{chart.temperament.totals.hot}</td>
-                      <td className="text-center">{chart.temperament.totals.cold}</td>
-                      <td className="text-center">{chart.temperament.totals.moist}</td>
-                      <td className="text-center">{chart.temperament.totals.dry}</td>
-                    </tr>
-                  </tbody>
-                </table>
+
+                {/* Method Switcher + Customize Button */}
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <select
+                    value={tempCfg.method}
+                    onChange={(e) => {
+                      const m = e.target.value as TemperamentMethodId;
+                      patchTemperamentConfig({ method: m }, true);
+                      if (m === 'custom') setShowTempCustom(true);
+                    }}
+                    className="flex-1 px-2 py-1 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] text-[11px] text-[var(--twk-text)]"
+                  >
+                    <option value="twk_weighted">Fórmula 5 Pilares (Peso ±2 / ±1)</option>
+                    <option value="lilly_classic">Clássico William Lilly / Bonatti</option>
+                    <option value="custom">Fórmula Personalizada</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowTempCustom((v) => !v)}
+                    className={`px-2 py-1 rounded border text-[10.5px] cursor-pointer ${
+                      showTempCustom
+                        ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-medium'
+                        : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)]'
+                    }`}
+                  >
+                    ⚙ Personalizar
+                  </button>
+                </div>
+
+                {/* Customization Panel (saved automatically as user default for future charts!) */}
+                {showTempCustom && (
+                  <div className="rounded-lg bg-[var(--twk-surface)] border border-[var(--twk-gold)]/40 p-2.5 space-y-2">
+                    <div className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)] font-semibold">
+                      Personalizar Cálculo (Salvo como Padrão na Conta)
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="text-[10px] text-[var(--twk-text-muted)]">
+                        Peso Maior (Variável Principal)
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0.5"
+                          max="10"
+                          value={tempCfg.majorWeight}
+                          onChange={(e) =>
+                            patchTemperamentConfig({
+                              method: 'custom',
+                              majorWeight: Number(e.target.value) || 2,
+                            })
+                          }
+                          className="w-full mt-0.5 px-2 py-1 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] font-mono-deg text-[var(--twk-text)]"
+                        />
+                      </label>
+                      <label className="text-[10px] text-[var(--twk-text-muted)]">
+                        Peso Menor (Variável Secundária)
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0.25"
+                          max="5"
+                          value={tempCfg.minorWeight}
+                          onChange={(e) =>
+                            patchTemperamentConfig({
+                              method: 'custom',
+                              minorWeight: Number(e.target.value) || 1,
+                            })
+                          }
+                          className="w-full mt-0.5 px-2 py-1 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] font-mono-deg text-[var(--twk-text)]"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-1 text-[10.5px]">
+                      {[
+                        ['1. Ascendente', 'useAscendant', 'Planetas Casa 1', 'ascIncludeHouse1Planets'],
+                        ['2. Regente do ASC', 'useAscRuler', 'Signo do Regente', 'ascRulerIncludeSign'],
+                        ['   └ Aspectos ao Regente', 'ascRulerIncludeAspects', null, null],
+                        ['3. Fase da Lua', 'useMoonPhase', 'Signo da Lua', 'moonIncludeSign'],
+                        ['   └ Aspectos à Lua', 'moonIncludeAspects', null, null],
+                        ['4. Estação do Sol', 'useSunSeason', 'Signo do Sol', 'sunIncludeSign'],
+                        ['   └ Aspectos ao Sol', 'sunIncludeAspects', null, null],
+                        ['5. Planeta Mais Forte', 'useStrongestPlanet', 'Signo do Planeta', 'strongestIncludeSign'],
+                        ['   └ Aspectos ao Planeta', 'strongestIncludeAspects', 'Usar Almuten Figuris', 'strongestUseAlmutenInstead'],
+                      ].map(([l1, k1, l2, k2], idx) => (
+                        <div key={idx} className="grid grid-cols-2 gap-1">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(tempCfg[k1 as keyof TemperamentConfig])}
+                              onChange={(e) =>
+                                patchTemperamentConfig({
+                                  method: 'custom',
+                                  [k1 as string]: e.target.checked,
+                                })
+                              }
+                            />
+                            <span>{l1}</span>
+                          </label>
+                          {l2 && k2 && (
+                            <label className="flex items-center gap-1.5 cursor-pointer text-[var(--twk-text-muted)]">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(tempCfg[k2 as keyof TemperamentConfig])}
+                                onChange={(e) =>
+                                  patchTemperamentConfig({
+                                    method: 'custom',
+                                    [k2 as string]: e.target.checked,
+                                  })
+                                }
+                              />
+                              <span>{l2}</span>
+                            </label>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-[var(--twk-border-subtle)]">
+                      <button
+                        type="button"
+                        onClick={() => patchTemperamentConfig(DEFAULT_TEMPERAMENT_CONFIG, true)}
+                        className="text-[10px] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] underline cursor-pointer"
+                      >
+                        Restaurar 5 Pilares (±2/±1)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          patchTemperamentConfig(tempCfg, true);
+                          setShowTempCustom(false);
+                        }}
+                        className="px-2.5 py-1 rounded bg-[var(--twk-gold)] text-[#0b0e14] font-semibold text-[10.5px] cursor-pointer"
+                      >
+                        Salvar como Padrão
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {tempSavedMsg && (
+                  <div className="text-emerald-400 text-[10px] font-medium">
+                    ✓ Fórmula de temperamento salva como padrão para os próximos mapas da conta!
+                  </div>
+                )}
+
+                {/* Pillar-by-Pillar Signed Calor & Umidez Table */}
+                <div className="space-y-1.5">
+                  {chart.temperament.pillars.map((pillar) => (
+                    <div key={pillar.id} className="rounded bg-[var(--twk-surface)] p-2 border border-[var(--twk-border-subtle)]">
+                      <div className="flex justify-between items-center font-semibold text-[10.5px] mb-1">
+                        <span className="text-[var(--twk-gold)]">{pillar.title}</span>
+                        <span className="font-mono-deg text-[10px]">
+                          Calor {pillar.calor > 0 ? `+${pillar.calor}` : pillar.calor} · Umidez {pillar.umidez > 0 ? `+${pillar.umidez}` : pillar.umidez}
+                        </span>
+                      </div>
+                      <div className="space-y-0.5">
+                        {pillar.factors.map((f, idx) => (
+                          <div key={idx} className="flex justify-between items-center text-[10px] gap-2">
+                            <span className={f.isMajor ? 'font-medium text-[var(--twk-text)]' : 'text-[var(--twk-text-muted)]'}>
+                              {f.isMajor ? '★ ' : '· '}
+                              {f.source}: {f.detail}
+                            </span>
+                            <span className="font-mono-deg shrink-0 whitespace-nowrap">
+                              <span className={f.calor > 0 ? 'text-rose-300' : 'text-sky-300'}>
+                                C{f.calor > 0 ? `+${f.calor}` : f.calor}
+                              </span>{' '}
+                              <span className={f.umidez > 0 ? 'text-indigo-300' : 'text-amber-300'}>
+                                U{f.umidez > 0 ? `+${f.umidez}` : f.umidez}
+                              </span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </details>
 
