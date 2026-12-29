@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarClock,
   Compass,
   FolderHeart,
   Globe,
   Grid2x2,
+  LocateFixed,
   Moon,
   Orbit,
   Plus,
@@ -17,6 +18,12 @@ import {
   Sun,
   X,
 } from 'lucide-react';
+import {
+  getInitialDeviceLocation,
+  makeCurrentMomentChartInput,
+  requestDeviceLocation,
+  type DeviceLocation,
+} from './data/geolocation';
 import { AccountModal } from './components/AccountModal';
 import { ChartFormModal } from './components/ChartFormModal';
 import { ChartWheel, type WheelSelection } from './components/ChartWheel';
@@ -60,7 +67,6 @@ import {
   listFixedStars,
   listIncomingSharedCharts,
   replaceFixedStars,
-  SAMPLE_STARTER_CHARTS,
   saveAccountSettings,
   saveChart,
   saveCustomPart,
@@ -105,6 +111,11 @@ export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
 
   // Workspace Multi-Tab state (Aspectarian style)
+  const [deviceLocation, setDeviceLocation] = useState<DeviceLocation>(() => getInitialDeviceLocation());
+  const [locatingGps, setLocatingGps] = useState(false);
+  const initialLiveTabIdRef = useRef<string | null>(null);
+  const initialTabTouchedRef = useRef(false);
+
   const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string>('');
   const [mainMode, setMainMode] = useState<MainMode>('chart');
@@ -159,21 +170,89 @@ export default function App() {
     }
 
     if (!keepTabs) {
-      const initialInput = charts[0]?.input ?? SAMPLE_STARTER_CHARTS[0];
+      const initialLoc = getInitialDeviceLocation();
+      const initialInput = makeCurrentMomentChartInput(initialLoc, 'Mapa Atual');
       const tabId = `tab-${Date.now()}`;
+      initialLiveTabIdRef.current = tabId;
+      initialTabTouchedRef.current = false;
       setTabs([
         {
           id: tabId,
           title: initialInput.name,
           kind: 'chart',
           chartInput: initialInput,
-          savedChartId: charts[0]?.id,
         },
       ]);
       setActiveTabId(tabId);
       setSelection(null);
     }
   }, []);
+
+  // Automatically request live device geolocation on startup and update the initial chart seamlessly
+  useEffect(() => {
+    let active = true;
+    setLocatingGps(true);
+    requestDeviceLocation()
+      .then((gpsLoc) => {
+        if (!active || !gpsLoc) return;
+        setDeviceLocation(gpsLoc);
+        if (!initialTabTouchedRef.current && initialLiveTabIdRef.current) {
+          const targetTabId = initialLiveTabIdRef.current;
+          setTabs((prev) =>
+            prev.map((t) =>
+              t.id === targetTabId
+                ? {
+                    ...t,
+                    chartInput: {
+                      ...t.chartInput,
+                      latitude: gpsLoc.latitude,
+                      longitude: gpsLoc.longitude,
+                      locationName: gpsLoc.locationName,
+                      timezone: gpsLoc.timezone,
+                      utcOffsetHours: gpsLoc.utcOffsetHours,
+                      notes: 'Gerado automaticamente com a localização atual do dispositivo.',
+                    },
+                  }
+                : t
+            )
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLocatingGps(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleUseMyLocationOnActiveChart = async () => {
+    setLocatingGps(true);
+    try {
+      const gpsLoc = await requestDeviceLocation(10000);
+      if (!gpsLoc) return;
+      setDeviceLocation(gpsLoc);
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabId
+            ? {
+                ...t,
+                chartInput: {
+                  ...t.chartInput,
+                  latitude: gpsLoc.latitude,
+                  longitude: gpsLoc.longitude,
+                  locationName: gpsLoc.locationName,
+                  timezone: gpsLoc.timezone,
+                  utcOffsetHours: gpsLoc.utcOffsetHours,
+                },
+              }
+            : t
+        )
+      );
+    } finally {
+      setLocatingGps(false);
+    }
+  };
 
   // Boot Swiss Ephemeris offline + Local IndexedDB Account
   useEffect(() => {
@@ -272,6 +351,9 @@ export default function App() {
 
   const updateActiveTabInput = useCallback(
     (updated: ChartInput) => {
+      if (activeTabId === initialLiveTabIdRef.current) {
+        initialTabTouchedRef.current = true;
+      }
       setTabs((prev) =>
         prev.map((t) =>
           t.id === activeTabId ? { ...t, title: updated.name, chartInput: updated } : t
@@ -605,6 +687,16 @@ export default function App() {
         {/* Active Chart Quick Actions */}
         <div className="flex items-center gap-1.5 text-[11px] shrink-0">
           <button
+            onClick={handleUseMyLocationOnActiveChart}
+            disabled={locatingGps}
+            className="px-2 py-0.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-[var(--twk-gold)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            title={`Usar localização GPS do dispositivo (${deviceLocation.source === 'gps' ? 'GPS ativo' : 'clique para atualizar'})`}
+          >
+            <LocateFixed className={`w-3 h-3 ${deviceLocation.source === 'gps' ? 'text-emerald-400' : ''}`} />
+            <span className="hidden lg:inline">{locatingGps ? 'Localizando...' : 'Meu Local'}</span>
+          </button>
+
+          <button
             onClick={() =>
               setShareModalState({ open: true, mode: 'send', input: activeTab.chartInput })
             }
@@ -808,6 +900,7 @@ export default function App() {
       {showNewChartModal && (
         <ChartFormModal
           title="Novo Mapa Astrológico"
+          defaultLocation={deviceLocation}
           onClose={() => setShowNewChartModal(false)}
           onSubmit={async (inp, saveToAccount) => {
             let savedId: string | undefined;

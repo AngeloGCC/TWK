@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WORLD_CAPITALS } from '../../data/cities';
+import { findNearestOfflineCity, makeCurrentMomentChartInput } from '../../data/geolocation';
 import { decodeChartShareCode, encodeChartShareCode } from '../../storage/db';
 import { calculateChart } from '../chartCalculator';
 import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, TERMS } from '../constants';
@@ -413,5 +414,20 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     expect(decoded.fromHandle).toBe('@angelo');
     expect(decoded.chartInput.name).toBe('J2000 Reference');
     expect(decoded.message).toBe('Confira este mapa tradicional!');
+
+    // Offline nearest city matching & automatic startup chart input from device coordinates
+    const nearest = findNearestOfflineCity(-22.91, -43.17);
+    expect(nearest.city.name).toBe('Rio de Janeiro');
+    expect(nearest.distanceKm).toBeLessThan(5);
+    const liveInput = makeCurrentMomentChartInput({
+      latitude: -22.91,
+      longitude: -43.17,
+      locationName: 'Rio de Janeiro, RJ — Brasil',
+      timezone: 'America/Sao_Paulo',
+      utcOffsetHours: -3,
+      source: 'gps',
+    });
+    expect(liveInput.latitude).toBe(-22.91);
+    expect(liveInput.longitude).toBe(-43.17);
   });
 });

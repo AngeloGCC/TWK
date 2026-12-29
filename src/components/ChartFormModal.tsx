@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { computeTimezoneOffsetHours, searchOfflineCities } from '../data/cities';
+import { requestDeviceLocation, type DeviceLocation } from '../data/geolocation';
 import type { CalendarType, ChartInput } from '../engine/types';
 
 interface ChartFormModalProps {
   initial?: ChartInput;
+  defaultLocation?: DeviceLocation;
   title: string;
   onClose: () => void;
   onSubmit: (input: ChartInput, saveToAccount: boolean) => Promise<void>;
@@ -11,6 +13,7 @@ interface ChartFormModalProps {
 
 export const ChartFormModal: React.FC<ChartFormModalProps> = ({
   initial,
+  defaultLocation,
   title,
   onClose,
   onSubmit,
@@ -29,12 +32,39 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
   const [second, setSecond] = useState(initial?.second ?? 0);
   const [calendar, setCalendar] = useState<CalendarType>(initial?.calendar ?? 'auto');
 
-  const [locationName, setLocationName] = useState(initial?.locationName ?? 'São Paulo, SP — Brasil');
-  const [latitude, setLatitude] = useState(initial?.latitude ?? -23.5505);
-  const [longitude, setLongitude] = useState(initial?.longitude ?? -46.6333);
-  const [utcOffsetHours, setUtcOffsetHours] = useState(initial?.utcOffsetHours ?? -3);
-  const [timezone, setTimezone] = useState(initial?.timezone ?? 'America/Sao_Paulo');
+  const [locationName, setLocationName] = useState(
+    initial?.locationName ?? defaultLocation?.locationName ?? 'São Paulo, SP — Brasil'
+  );
+  const [latitude, setLatitude] = useState(
+    initial?.latitude ?? defaultLocation?.latitude ?? -23.5505
+  );
+  const [longitude, setLongitude] = useState(
+    initial?.longitude ?? defaultLocation?.longitude ?? -46.6333
+  );
+  const [utcOffsetHours, setUtcOffsetHours] = useState(
+    initial?.utcOffsetHours ?? defaultLocation?.utcOffsetHours ?? -3
+  );
+  const [timezone, setTimezone] = useState(
+    initial?.timezone ?? defaultLocation?.timezone ?? 'America/Sao_Paulo'
+  );
   const [useLmt, setUseLmt] = useState(initial?.useLmt ?? false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+
+  const handleGetGps = async () => {
+    setGpsLoading(true);
+    try {
+      const loc = await requestDeviceLocation(10000);
+      if (loc) {
+        setLocationName(loc.locationName);
+        setLatitude(loc.latitude);
+        setLongitude(loc.longitude);
+        setTimezone(loc.timezone);
+        setUtcOffsetHours(loc.utcOffsetHours);
+      }
+    } finally {
+      setGpsLoading(false);
+    }
+  };
 
   const [cityQuery, setCityQuery] = useState('');
   const [showCities, setShowCities] = useState(false);
@@ -188,39 +218,49 @@ export const ChartFormModal: React.FC<ChartFormModalProps> = ({
           </label>
         </div>
 
-        {/* Offline City Atlas Picker */}
+        {/* Offline City Atlas Picker + Device GPS */}
         <div className="space-y-2">
-          <label className="block text-[11px] text-[var(--twk-text-muted)] relative">
-            Buscar Cidade no Atlas Offline (Brasil & Mundo)
-            <input
-              type="text"
-              placeholder="Digite para buscar (ex: São Paulo, Lisboa, Alexandria, Roma)..."
-              value={cityQuery}
-              onFocus={() => setShowCities(true)}
-              onChange={(e) => {
-                setCityQuery(e.target.value);
-                setShowCities(true);
-              }}
-              className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
-            />
-            {showCities && cityMatches.length > 0 && (
-              <div className="absolute left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
-                {cityMatches.map((c) => (
-                  <button
-                    type="button"
-                    key={`${c.name}-${c.region}-${c.country}`}
-                    onClick={() => selectCity(c)}
-                    className="w-full text-left px-3 py-1.5 hover:bg-[var(--twk-surface-3)] flex justify-between cursor-pointer"
-                  >
-                    <span>{c.name}, {c.region} — {c.country}</span>
-                    <span className="font-mono-deg text-[10px] text-[var(--twk-text-muted)]">
-                      {c.latitude.toFixed(2)}, {c.longitude.toFixed(2)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </label>
+          <div className="flex items-end gap-2">
+            <label className="flex-1 block text-[11px] text-[var(--twk-text-muted)] relative">
+              Buscar Cidade no Atlas Offline (Brasil & Mundo)
+              <input
+                type="text"
+                placeholder="Digite para buscar (ex: São Paulo, Lisboa, Alexandria, Roma)..."
+                value={cityQuery}
+                onFocus={() => setShowCities(true)}
+                onChange={(e) => {
+                  setCityQuery(e.target.value);
+                  setShowCities(true);
+                }}
+                className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-[var(--twk-text)]"
+              />
+              {showCities && cityMatches.length > 0 && (
+                <div className="absolute left-0 right-0 mt-1 max-h-44 overflow-y-auto rounded-lg twk-card shadow-xl z-20">
+                  {cityMatches.map((c) => (
+                    <button
+                      type="button"
+                      key={`${c.name}-${c.region}-${c.country}`}
+                      onClick={() => selectCity(c)}
+                      className="w-full text-left px-3 py-1.5 hover:bg-[var(--twk-surface-3)] flex justify-between cursor-pointer"
+                    >
+                      <span>{c.name}, {c.region} — {c.country}</span>
+                      <span className="font-mono-deg text-[10px] text-[var(--twk-text-muted)]">
+                        {c.latitude.toFixed(2)}, {c.longitude.toFixed(2)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </label>
+            <button
+              type="button"
+              disabled={gpsLoading}
+              onClick={handleGetGps}
+              className="px-2.5 py-1.5 rounded border border-[var(--twk-gold)]/50 bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] hover:bg-[var(--twk-gold)] hover:text-[#0b0e14] font-medium cursor-pointer whitespace-nowrap h-[32px] disabled:opacity-50"
+            >
+              {gpsLoading ? 'Localizando...' : '📍 Meu Local'}
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
             <label className="sm:col-span-2 text-[11px] text-[var(--twk-text-muted)]">
