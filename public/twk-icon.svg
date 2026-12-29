@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#1a2234"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f3d48c"/>
+      <stop offset="50%" stop-color="#d4a853"/>
+      <stop offset="100%" stop-color="#9e7429"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="url(#gold)" stroke-width="5" opacity="0.85"/>
+  <circle cx="256" cy="256" r="160" fill="none" stroke="url(#gold)" stroke-width="2" opacity="0.45"/>
+  <circle cx="256" cy="256" r="112" fill="none" stroke="url(#gold)" stroke-width="1.5" opacity="0.35"/>
+  <!-- 12 zodiac ticks -->
+  <g stroke="url(#gold)" stroke-width="2" opacity="0.55">
+    <line x1="256" y1="60" x2="256" y2="96"/>
+    <line x1="256" y1="416" x2="256" y2="452"/>
+    <line x1="60" y1="256" x2="96" y2="256"/>
+    <line x1="416" y1="256" x2="452" y2="256"/>
+    <line x1="158" y1="86" x2="176" y2="117"/>
+    <line x1="354" y1="86" x2="336" y2="117"/>
+    <line x1="86" y1="158" x2="117" y2="176"/>
+    <line x1="426" y1="158" x2="395" y2="176"/>
+    <line x1="86" y1="354" x2="117" y2="336"/>
+    <line x1="426" y1="354" x2="395" y2="336"/>
+    <line x1="158" y1="426" x2="176" y2="395"/>
+    <line x1="354" y1="426" x2="336" y2="395"/>
+  </g>
+  <!-- Star of Bethlehem / Three Wise Kings 8-point star -->
+  <path d="M256 122 L273 226 L372 256 L273 286 L256 390 L239 286 L140 256 L239 226 Z" fill="url(#gold)"/>
+  <path d="M256 178 L266 244 L328 256 L266 268 L256 334 L246 268 L184 256 L246 244 Z" fill="#0b0e14" opacity="0.35"/>
+  <!-- Three crowns/stars above -->
+  <circle cx="204" cy="176" r="7" fill="#f3d48c"/>
+  <circle cx="256" cy="148" r="9" fill="#fff4d2"/>
+  <circle cx="308" cy="176" r="7" fill="#f3d48c"/>
+  <text x="256" y="458" text-anchor="middle" font-family="Georgia, serif" font-size="30" font-weight="700" letter-spacing="8" fill="url(#gold)">TWK</text>
+</svg>

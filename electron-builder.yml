@@ -1,0 +1,26 @@
+appId: com.threewisekings.twk
+productName: TWK — Three Wise Kings
+copyright: Copyright © 2026 Three Wise Kings
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+extraMetadata:
+  main: electron/main.cjs
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Education
+  icon: public/twk-icon.svg
+win:
+  target:
+    - nsis
+    - portable
+mac:
+  target:
+    - dmg
+    - zip
+  category: public.app-category.reference

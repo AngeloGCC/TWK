@@ -1,0 +1,417 @@
+import { describe, expect, it } from 'vitest';
+import { WORLD_CAPITALS } from '../../data/cities';
+import { decodeChartShareCode, encodeChartShareCode } from '../../storage/db';
+import { calculateChart } from '../chartCalculator';
+import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, TERMS } from '../constants';
+import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
+import { scanElectionalWindows } from '../elections';
+import { formatFixedStarPosition, parseZodiacString, toZodiacPosition } from '../math';
+import {
+  computeAlmutenFiguris,
+  computeCircumambulations,
+  computePrimaryDirections,
+} from '../primaryDirections';
+import {
+  computeBonattiMundaneYear,
+  computeEclipsesForYear,
+  computeSolarReturn,
+} from '../returnsAndMundane';
+import {
+  computeAnnualProfections,
+  computeFirdaria,
+  computeZodiacalReleasingL1,
+  computeZodiacalReleasingSubLevel,
+} from '../timeLords';
+import type { ChartInput, FixedStarEntry, PlanetData } from '../types';
+import {
+  fixedStarsToCsv,
+  fixedStarsToXlsxBuffer,
+  parseFixedStarsCsv,
+  parseFixedStarsXlsx,
+} from '../../storage/fixedStarsIO';
+
+const j2000Input: ChartInput = {
+  name: 'J2000 Reference',
+  category: 'natal',
+  year: 2000,
+  month: 1,
+  day: 1,
+  hour: 12,
+  minute: 0,
+  second: 0,
+  utcOffsetHours: 0,
+  locationName: 'Greenwich, UK',
+  latitude: 51.4769,
+  longitude: 0,
+  calendar: 'gregorian',
+};
+
+describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)', () => {
+  it('calculates accurate J2000 Sun & Moon positions offline with Swiss Ephemeris', async () => {
+    const chart = await calculateChart(j2000Input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const sun = chart.planets.find((p) => p.id === 'sun')!;
+    const moon = chart.planets.find((p) => p.id === 'moon')!;
+
+    // At J2000.0 (2000-01-01 12:00 UT), tropical Sun is at ~10°22' Capricorn (~280.37°)
+    expect(sun.position.longitude).toBeGreaterThan(280.3);
+    expect(sun.position.longitude).toBeLessThan(280.45);
+    expect(sun.position.signIndex).toBe(9); // Capricorn
+    expect(chart.sect).toBe('diurnal');
+    expect(moon.position.longitude).toBeGreaterThan(220);
+    expect(moon.position.longitude).toBeLessThan(226);
+
+    // Late night UTC-3 (23:30 local -> next day 02:30 UT) must convert cleanly without swe_date_conversion error
+    const brNight = await calculateChart(
+      { ...j2000Input, hour: 23, minute: 30, utcOffsetHours: -3, latitude: -23.5505, longitude: -46.6333 },
+      DEFAULT_SETTINGS,
+      DEFAULT_FIXED_STARS
+    );
+    expect(brNight.sect).toBe('nocturnal');
+    expect(brNight.jdUt).toBeGreaterThan(chart.jdUt);
+  });
+
+  it('supports switching between Placidus, Regiomontanus, Whole Sign, and Alcabitius', async () => {
+    const placidus = await calculateChart(
+      j2000Input,
+      { ...DEFAULT_SETTINGS, houseSystem: 'placidus' },
+      DEFAULT_FIXED_STARS
+    );
+    const regio = await calculateChart(
+      j2000Input,
+      { ...DEFAULT_SETTINGS, houseSystem: 'regiomontanus' },
+      DEFAULT_FIXED_STARS
+    );
+    const whole = await calculateChart(
+      j2000Input,
+      { ...DEFAULT_SETTINGS, houseSystem: 'wholesign' },
+      DEFAULT_FIXED_STARS
+    );
+
+    // ASC and MC must match across Placidus and Regiomontanus
+    expect(Math.abs(placidus.ascendant.longitude - regio.ascendant.longitude)).toBeLessThan(0.01);
+    expect(Math.abs(placidus.midheaven.longitude - regio.midheaven.longitude)).toBeLessThan(0.01);
+    // Intermediate house cusps (e.g. House 2 / House 11) differ between Placidus and Regiomontanus
+    expect(Math.abs(placidus.cusps[1].position.longitude - regio.cusps[1].position.longitude)).toBeGreaterThan(0.5);
+    // Whole Sign cusp 1 starts at 0° of ASC sign
+    expect(whole.cusps[0].position.degreeInSign).toBeCloseTo(0, 4);
+  });
+
+  it('supports historical Julian calendar dates (e.g. William Lilly 1602)', async () => {
+    const lillyInput: ChartInput = {
+      name: 'William Lilly',
+      category: 'natal',
+      year: 1602,
+      month: 5,
+      day: 1,
+      hour: 2,
+      minute: 7,
+      second: 0,
+      utcOffsetHours: -0.09,
+      useLmt: true,
+      locationName: 'Diseworth, UK',
+      latitude: 52.8167,
+      longitude: -1.3167,
+      calendar: 'julian',
+    };
+    const chart = await calculateChart(
+      lillyInput,
+      { ...DEFAULT_SETTINGS, houseSystem: 'regiomontanus' },
+      DEFAULT_FIXED_STARS
+    );
+    const sun = chart.planets.find((p) => p.id === 'sun')!;
+    // May 1, 1602 Julian = May 11, 1602 Gregorian -> Sun around 20° Taurus
+    expect(sun.position.signIndex).toBe(1); // Taurus
+    expect(sun.position.deg).toBeGreaterThanOrEqual(19);
+    expect(sun.position.deg).toBeLessThanOrEqual(21);
+    expect(chart.sect).toBe('nocturnal');
+  });
+
+  it('parses fixed star positions and detects conjunctions using custom per-star Grau de Orbe', async () => {
+    expect(parseZodiacString("Ari 1°17'")).toBeCloseTo(1 + 17 / 60, 4);
+    expect(parseZodiacString("Cap 10°22'")).toBeCloseTo(280 + 22 / 60, 4);
+    expect(parseZodiacString("Tou 26°32'")).toBeCloseTo(56 + 32 / 60, 4);
+    expect(formatFixedStarPosition(1 + 17 / 60)).toBe("Ari 1°17'");
+
+    const customStars: FixedStarEntry[] = [
+      {
+        id: 'test-wide-orb',
+        nome: 'Regulus Test',
+        starId: 'α',
+        constelacao: 'Leo',
+        posicao: "Cap 12°10'", // ~1.8° away from J2000 Sun (Cap 10°22')
+        grauDeOrbe: 2.5,
+      },
+      {
+        id: 'test-tight-orb',
+        nome: 'Dim Star',
+        starId: 'beta',
+        constelacao: 'Sagittarius',
+        posicao: "Cap 12°10'", // same position, but orb only 1.0° -> should NOT conjunct Sun
+        grauDeOrbe: 1.0,
+      },
+    ];
+
+    const chart = await calculateChart(j2000Input, DEFAULT_SETTINGS, customStars);
+    const sunConjs = chart.fixedStarConjunctions.filter((c) => c.targetId === 'sun');
+    expect(sunConjs.some((c) => c.star.id === 'test-wide-orb')).toBe(true);
+    expect(sunConjs.some((c) => c.star.id === 'test-tight-orb')).toBe(false);
+  });
+
+  it('exports and imports Fixed Stars accurately in both CSV and XLSX formats', async () => {
+    const sample: FixedStarEntry[] = [
+      { id: '1', nome: 'Regulus', starId: 'α', constelacao: 'Leo', posicao: "Vir 0°11'", grauDeOrbe: 2.5 },
+      { id: '2', nome: 'Algol', starId: 'beta', constelacao: 'Perseus', posicao: "Tau 26°32'", grauDeOrbe: 2.2 },
+      { id: '3', nome: 'Algenib', starId: '16', constelacao: 'Pegasus', posicao: "Ari 1°17'", grauDeOrbe: 1.5 },
+    ];
+
+    // CSV comma & semicolon round-trip
+    const csvComma = fixedStarsToCsv(sample, ',');
+    const parsedComma = parseFixedStarsCsv(csvComma);
+    expect(parsedComma).toHaveLength(3);
+    expect(parsedComma[0].nome).toBe('Regulus');
+    expect(parsedComma[0].starId).toBe('α');
+    expect(parsedComma[0].grauDeOrbe).toBe(2.5);
+    expect(parsedComma[2].posicao).toBe("Ari 1°17'");
+
+    const csvSemi = fixedStarsToCsv(sample, ';');
+    const parsedSemi = parseFixedStarsCsv(csvSemi);
+    expect(parsedSemi).toHaveLength(3);
+    expect(parsedSemi[1].starId).toBe('beta');
+
+    // XLSX Excel round-trip
+    const xlsxBuf = await fixedStarsToXlsxBuffer(sample);
+    expect(xlsxBuf.byteLength).toBeGreaterThan(1000);
+    const parsedXlsx = await parseFixedStarsXlsx(xlsxBuf);
+    expect(parsedXlsx).toHaveLength(3);
+    expect(parsedXlsx[0].nome).toBe('Regulus');
+    expect(parsedXlsx[0].constelacao).toBe('Leo');
+    expect(parsedXlsx[1].posicao).toBe("Tau 26°32'");
+    expect(parsedXlsx[2].grauDeOrbe).toBe(1.5);
+  });
+
+  it('calculates Profections, Firdaria, Zodiacal Releasing, Primary Directions, Almuten, Solar Return, Eclipses & Elections', async () => {
+    const chart = await calculateChart(j2000Input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+
+    // Profections
+    const profs = computeAnnualProfections(chart, 40);
+    expect(profs[0].houseNumber).toBe(1);
+    expect(profs[12].houseNumber).toBe(1);
+    expect(profs[1].houseNumber).toBe(2);
+
+    // Firdaria
+    const fird = computeFirdaria(chart, 'bonatti', 1);
+    expect(fird[0].ruler).toBe('sun'); // Diurnal starts with Sun (10y)
+    expect(fird[0].subPeriods).toHaveLength(7);
+
+    // Zodiacal Releasing L1 & L2 with Loosing of the Bond check
+    const zrL1 = computeZodiacalReleasingL1(chart, 9, 100); // Capricorn (27y -> triggers LB in L2!)
+    expect(zrL1[0].yearsOrDays).toBe(27);
+    const zrL2 = computeZodiacalReleasingSubLevel(zrL1[0], 0);
+    expect(zrL2.some((p) => p.isLoosingOfBond)).toBe(true);
+
+    // Primary Directions & Circumambulations
+    const dirs = computePrimaryDirections(chart, 'regiomontanus', 'naibod', 50);
+    expect(dirs.length).toBeGreaterThan(20);
+    const circum = computeCircumambulations(chart, 'asc', 'naibod', 50);
+    expect(circum.length).toBeGreaterThan(5);
+
+    // Almuten Figuris
+    const alm = computeAlmutenFiguris(chart);
+    expect(alm.totals[alm.winner]).toBeGreaterThan(15);
+    expect(alm.breakdown.length).toBe(7);
+
+    // Solar Return (26 tropical years from J2000.0 falls ~17h before Jan 1, 2026 -> Dec 31, 2025 UT!)
+    const sr = await computeSolarReturn(chart, 2026);
+    const srChart = await calculateChart(sr.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const natalSunLon = chart.planets.find((p) => p.id === 'sun')!.position.longitude;
+    const srSunLon = srChart.planets.find((p) => p.id === 'sun')!.position.longitude;
+    expect(Math.abs(srSunLon - natalSunLon)).toBeLessThan(0.001);
+    expect([2025, 2026]).toContain(sr.input.year);
+
+    // Eclipses
+    const eclipses = await computeEclipsesForYear(2026);
+    expect(eclipses.length).toBeGreaterThanOrEqual(4);
+
+    // Electional Scanner
+    const candidates = await scanElectionalWindows(
+      {
+        startDateIso: '2026-12-29T00:00:00Z',
+        endDateIso: '2026-12-30T12:00:00Z',
+        stepHours: 6,
+        latitude: -23.5505,
+        longitude: -46.6333,
+        utcOffsetHours: -3,
+        locationName: 'São Paulo',
+        moonNotVoidOfCourse: false,
+        moonWaxingOnly: false,
+        moonNotCombust: true,
+        moonNotViaCombusta: false,
+        ascRulerDignified: false,
+        ascRulerNotRetrograde: false,
+        beneficInAngles: false,
+        maleficNotInAngles: false,
+        moonApplyingBenefic: false,
+      },
+      DEFAULT_SETTINGS,
+      DEFAULT_FIXED_STARS
+    );
+    expect(candidates.length).toBeGreaterThan(0);
+  });
+
+  it('scores essential dignities classically (+5/-5/+4/-4/+3/+2/+1) and resolves ties with temperament, malefic houses & combustion', () => {
+    // Verify Lilly Leo terms start with Saturn (0-6°) per Christian Astrology p. 104
+    expect(TERMS.lilly[4][0].planet).toBe('saturn');
+    expect(TERMS.lilly[4][0].endDeg).toBe(6);
+
+    // Sun in Leo 5° diurnal: Domicile (+5) + Triplicity (+3) + Face? (Mars 0-10) = +8
+    const sunLeo = computeEssentialDignity('sun', 125, 'diurnal', DEFAULT_SETTINGS)!;
+    expect(sunLeo.domicile).toBe(true);
+    expect(sunLeo.triplicity).toBe(true);
+    expect(sunLeo.score).toBe(8);
+
+    // Helper to build synthetic classical PlanetData for tie-breaker tests
+    const makePlanet = (
+      id: 'sun' | 'moon' | 'mercury' | 'venus' | 'mars' | 'jupiter' | 'saturn',
+      lon: number,
+      house: number,
+      essScore: number,
+      combust = false
+    ): PlanetData => ({
+      id,
+      name: id,
+      glyph: id,
+      isClassical: true,
+      position: toZodiacPosition(lon),
+      latitude: 0,
+      distanceAu: 1,
+      speedLon: 1,
+      speedLat: 0,
+      rightAscension: lon,
+      declination: 0,
+      house,
+      essential: {
+        domicile: false,
+        exaltation: false,
+        triplicity: false,
+        term: false,
+        face: false,
+        detriment: false,
+        fall: false,
+        peregrine: false,
+        score: essScore,
+        rulers: { domicile: 'mars', exaltation: null, triplicity: ['sun', 'jupiter', 'saturn'], term: 'mars', face: 'mars' },
+        labels: [],
+      },
+      accidental: {
+        house,
+        inJoy: false,
+        cazimi: false,
+        combust,
+        underBeams: false,
+        solarDistance: combust ? 4 : 40,
+        oriental: true,
+        speedState: 'average',
+        direct: true,
+        retrograde: false,
+        stationary: false,
+        inSect: true,
+        hayz: false,
+        halb: false,
+        viaCombusta: false,
+        besieged: false,
+        voidOfCourse: false,
+        outOfBounds: false,
+        heliacalPhase: 'Oriental',
+        score: 0,
+        reasons: [],
+      },
+    });
+
+    // Case 1: Element tie-breaker (+1 same element vs -1 opposite temperament)
+    // Mars (Fire) in Aries (Fire -> +1) vs Mars-rival Venus (Water) in Leo (Fire -> opposite -1), both essential +5
+    const rElem = computeStrongestDignifiedPlanets([
+      makePlanet('mars', 10, 10, 5),     // Fire in Fire (+1) -> final 6
+      makePlanet('venus', 130, 10, 5),   // Water in Fire (-1) -> final 4
+      makePlanet('sun', 200, 1, -4),
+    ]);
+    expect(rElem.tieBreakerUsed).toBe(true);
+    expect(rElem.stillTied).toBe(false);
+    expect(rElem.winners[0].planetId).toBe('mars');
+    expect(rElem.winners[0].elementBonus).toBe(1);
+    expect(rElem.contenders.find((c) => c.planetId === 'venus')!.elementBonus).toBe(-1);
+
+    // Case 2: Malefic house (-1) honoring Joy (Mars in H6 is Joy -> 0 penalty; Jupiter in H6 -> -1 penalty)
+    const rHouse = computeStrongestDignifiedPlanets([
+      makePlanet('mars', 10, 6, 5),      // Fire in Fire (+1), House 6 Joy (0) -> final 6
+      makePlanet('jupiter', 70, 6, 5),   // Air in Air (+1), House 6 Malefic (-1) -> final 5
+    ]);
+    expect(rHouse.stillTied).toBe(false);
+    expect(rHouse.winners[0].planetId).toBe('mars');
+    expect(rHouse.winners[0].maleficHousePenalty).toBe(0);
+    expect(rHouse.contenders.find((c) => c.planetId === 'jupiter')!.maleficHousePenalty).toBe(-1);
+
+    // Case 3: Combustion (-1) breaks tie
+    const rCombust = computeStrongestDignifiedPlanets([
+      makePlanet('jupiter', 70, 10, 5, true),   // Air in Air (+1), Combust (-1) -> final 5
+      makePlanet('saturn', 280, 10, 5, false),  // Earth in Earth (+1), not combust -> final 6
+    ]);
+    expect(rCombust.stillTied).toBe(false);
+    expect(rCombust.winners[0].planetId).toBe('saturn');
+    expect(rCombust.contenders.find((c) => c.planetId === 'jupiter')!.combustPenalty).toBe(-1);
+
+    // Case 4: Persistent tie returns ALL disputing planets
+    const rTie = computeStrongestDignifiedPlanets([
+      makePlanet('sun', 130, 10, 5, false),    // Fire in Fire (+1) -> final 6
+      makePlanet('mars', 10, 1, 5, false),     // Fire in Fire (+1) -> final 6
+    ]);
+    expect(rTie.tieBreakerUsed).toBe(true);
+    expect(rTie.stillTied).toBe(true);
+    expect(rTie.winners).toHaveLength(2);
+  });
+
+  it('treats Uranus & Neptune as moving fixed stars (active only in conjunction/opposition to a classical planet)', async () => {
+    const chart = await calculateChart(
+      j2000Input,
+      { ...DEFAULT_SETTINGS, outerPlanetMode: 'moving_stars', outerPlanetOrb: 2.0 },
+      DEFAULT_FIXED_STARS
+    );
+    // In moving_stars mode, Uranus & Neptune are NOT in main classical planets list
+    expect(chart.planets.some((p) => p.id === 'uranus' || p.id === 'neptune')).toBe(false);
+    expect(chart.outerPlanetPositions).toHaveLength(2);
+    // Verify active flag matches whether outerMovingStars has hits for that outer planet
+    for (const op of chart.outerPlanetPositions) {
+      const hasHit = chart.outerMovingStars.some((h) => h.planetId === op.id);
+      expect(op.active).toBe(hasHit);
+    }
+  });
+
+  it('generates automatic Solar Return with age, profected house, chronocrator & exact Sun return, plus Bonatti Mundane Year & TWK1 sharing', async () => {
+    const natal = await calculateChart(j2000Input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const sr = await computeSolarReturn(natal, 2026, undefined, DEFAULT_FIXED_STARS);
+    expect(sr.age).toBe(26);
+    expect(sr.profectedHouse).toBe((26 % 12) + 1); // House 3
+    expect(sr.chronocrator).toBeTruthy();
+    expect(Math.abs(sr.returnSunPosition.longitude - sr.natalSunPosition.longitude)).toBeLessThan(0.001);
+
+    // Guido Bonatti Mundane Year (0°00'00" Aries cast for Brasília, Brasil)
+    const brasil = WORLD_CAPITALS.find((c) => c.country === 'Brasil')!;
+    const bonatti = await computeBonattiMundaneYear(2026, brasil, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const ingressSun = bonatti.ariesIngressChart.planets.find((p) => p.id === 'sun')!;
+    const distFromZeroAries = Math.min(ingressSun.position.longitude, 360 - ingressSun.position.longitude);
+    expect(distFromZeroAries).toBeLessThan(0.002);
+    expect([3, 6, 12]).toContain(bonatti.validityMonths);
+    expect(bonatti.requiredIngresses.length).toBeGreaterThanOrEqual(1);
+
+    // Portable Profile-to-Profile Share Code round-trip
+    const code = encodeChartShareCode(
+      { name: 'Angelo', handle: '@angelo' },
+      j2000Input,
+      'Confira este mapa tradicional!'
+    );
+    expect(code.startsWith('TWK1:')).toBe(true);
+    const decoded = decodeChartShareCode(code);
+    expect(decoded.fromHandle).toBe('@angelo');
+    expect(decoded.chartInput.name).toBe('J2000 Reference');
+    expect(decoded.message).toBe('Confira este mapa tradicional!');
+  });
+});

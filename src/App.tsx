@@ -1,0 +1,911 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  CalendarClock,
+  Compass,
+  FolderHeart,
+  Globe,
+  Grid2x2,
+  Moon,
+  Orbit,
+  Plus,
+  Printer,
+  Settings,
+  Share2,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Sun,
+  X,
+} from 'lucide-react';
+import { AccountModal } from './components/AccountModal';
+import { ChartFormModal } from './components/ChartFormModal';
+import { ChartWheel, type WheelSelection } from './components/ChartWheel';
+import { DetailsSidebar } from './components/DetailsSidebar';
+import { ElectionalView } from './components/ElectionalView';
+import { FixedStarsManager } from './components/FixedStarsManager';
+import { MundaneView } from './components/MundaneView';
+import { SettingsModal } from './components/SettingsModal';
+import { ShareChartModal } from './components/ShareChartModal';
+import { SolarReturnView } from './components/SolarReturnView';
+import { SquareChart } from './components/SquareChart';
+import { TimelineView } from './components/TimelineView';
+import { TimeScrubber } from './components/TimeScrubber';
+import { calculateChartWithSwe } from './engine/chartCalculator';
+import { DEFAULT_SETTINGS, HOUSE_SYSTEMS } from './engine/constants';
+import { getSwissEph } from './engine/ephemeris';
+import type {
+  AccountProfile,
+  ArabicPartDefinition,
+  CalculatedChart,
+  ChartInput,
+  ChartSettings,
+  FixedStarEntry,
+  HouseSystemId,
+  SavedChartRecord,
+  SharedChartRecord,
+  WorkspaceTab,
+} from './engine/types';
+import {
+  ACTIVE_ACCOUNT_KEY,
+  createAccount,
+  deleteAccount,
+  deleteChart,
+  deleteCustomPart,
+  deleteFixedStar,
+  ensureDefaultAccount,
+  getAccountSettings,
+  listAccounts,
+  listCharts,
+  listCustomParts,
+  listFixedStars,
+  listIncomingSharedCharts,
+  replaceFixedStars,
+  SAMPLE_STARTER_CHARTS,
+  saveAccountSettings,
+  saveChart,
+  saveCustomPart,
+  saveFixedStar,
+} from './storage/db';
+import type SwissEph from 'swisseph-wasm';
+
+type MainMode = 'chart' | 'solar_return' | 'fixed_stars' | 'timeline' | 'electional' | 'mundane';
+
+function makeNowInput(base?: ChartInput): ChartInput {
+  const now = new Date();
+  const offset = -now.getTimezoneOffset() / 60;
+  return {
+    name: 'Trânsitos Agora',
+    category: 'horary',
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    day: now.getDate(),
+    hour: now.getHours(),
+    minute: now.getMinutes(),
+    second: now.getSeconds(),
+    utcOffsetHours: offset,
+    locationName: base?.locationName ?? 'São Paulo, SP — Brasil',
+    latitude: base?.latitude ?? -23.5505,
+    longitude: base?.longitude ?? -46.6333,
+    calendar: 'gregorian',
+  };
+}
+
+export default function App() {
+  const [swe, setSwe] = useState<SwissEph | null>(null);
+  const [epheError, setEpheError] = useState<string | null>(null);
+
+  // Account & persisted account data
+  const [activeAccount, setActiveAccount] = useState<AccountProfile | null>(null);
+  const [accounts, setAccounts] = useState<AccountProfile[]>([]);
+  const [savedCharts, setSavedCharts] = useState<SavedChartRecord[]>([]);
+  const [incomingShares, setIncomingShares] = useState<SharedChartRecord[]>([]);
+  const [fixedStars, setFixedStars] = useState<FixedStarEntry[]>([]);
+  const [customParts, setCustomParts] = useState<ArabicPartDefinition[]>([]);
+  const [settings, setSettings] = useState<ChartSettings>(DEFAULT_SETTINGS);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+
+  // Workspace Multi-Tab state (Aspectarian style)
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([]);
+  const [activeTabId, setActiveTabId] = useState<string>('');
+  const [mainMode, setMainMode] = useState<MainMode>('chart');
+  const [selection, setSelection] = useState<WheelSelection | null>(null);
+  const [mobilePane, setMobilePane] = useState<'wheel' | 'details'>('wheel');
+
+  // Modals
+  const [showNewChartModal, setShowNewChartModal] = useState(false);
+  const [showEditChartModal, setShowEditChartModal] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [shareModalState, setShareModalState] = useState<{
+    open: boolean;
+    mode: 'send' | 'receive';
+    input?: ChartInput;
+  }>({ open: false, mode: 'send' });
+
+  // Sync HTML theme class
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.remove('dark');
+      root.classList.add('light');
+    } else {
+      root.classList.remove('light');
+      root.classList.add('dark');
+    }
+  }, [theme]);
+
+  const loadAccountData = useCallback(async (acc: AccountProfile, keepTabs = false) => {
+    const [allAccs, charts, shares, stars, parts, prefs] = await Promise.all([
+      listAccounts(),
+      listCharts(acc.id),
+      listIncomingSharedCharts(acc.id),
+      listFixedStars(acc.id),
+      listCustomParts(acc.id),
+      getAccountSettings(acc.id),
+    ]);
+    const refreshedAcc = allAccs.find((a) => a.id === acc.id) ?? acc;
+    setActiveAccount(refreshedAcc);
+    setAccounts(allAccs);
+    setSavedCharts(charts);
+    setIncomingShares(shares);
+    setFixedStars(stars);
+    setCustomParts(parts);
+    setSettings(prefs.settings);
+    setTheme(prefs.theme);
+    try {
+      localStorage.setItem(ACTIVE_ACCOUNT_KEY, refreshedAcc.id);
+    } catch {
+      // ignore storage quota errors
+    }
+
+    if (!keepTabs) {
+      const initialInput = charts[0]?.input ?? SAMPLE_STARTER_CHARTS[0];
+      const tabId = `tab-${Date.now()}`;
+      setTabs([
+        {
+          id: tabId,
+          title: initialInput.name,
+          kind: 'chart',
+          chartInput: initialInput,
+          savedChartId: charts[0]?.id,
+        },
+      ]);
+      setActiveTabId(tabId);
+      setSelection(null);
+    }
+  }, []);
+
+  // Boot Swiss Ephemeris offline + Local IndexedDB Account
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([getSwissEph(), ensureDefaultAccount()])
+      .then(async ([sweInst, account]) => {
+        if (!mounted) return;
+        setSwe(sweInst);
+        await loadAccountData(account, false);
+      })
+      .catch((err) => {
+        if (!mounted) return;
+        setEpheError(err instanceof Error ? err.message : String(err));
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [loadAccountData]);
+
+  const activeTab = useMemo(
+    () => tabs.find((t) => t.id === activeTabId) ?? tabs[0] ?? null,
+    [tabs, activeTabId]
+  );
+
+  // Calculate active primary & optional secondary/tertiary/quaternary charts synchronously via WASM
+  const primaryChart: CalculatedChart | null = useMemo(() => {
+    if (!swe || !activeTab) return null;
+    try {
+      return calculateChartWithSwe(swe, activeTab.chartInput, settings, fixedStars, customParts);
+    } catch (e) {
+      console.error('Chart calculation error:', e);
+      return null;
+    }
+  }, [swe, activeTab, settings, fixedStars, customParts]);
+
+  const secondaryChart: CalculatedChart | null = useMemo(() => {
+    if (!swe || !activeTab?.secondaryInput) return null;
+    try {
+      return calculateChartWithSwe(swe, activeTab.secondaryInput, settings, fixedStars, customParts);
+    } catch {
+      return null;
+    }
+  }, [swe, activeTab?.secondaryInput, settings, fixedStars, customParts]);
+
+  const tertiaryChart: CalculatedChart | null = useMemo(() => {
+    if (!swe || !activeTab?.tertiaryInput) return null;
+    try {
+      return calculateChartWithSwe(swe, activeTab.tertiaryInput, settings, fixedStars, customParts);
+    } catch {
+      return null;
+    }
+  }, [swe, activeTab?.tertiaryInput, settings, fixedStars, customParts]);
+
+  const quaternaryChart: CalculatedChart | null = useMemo(() => {
+    if (!swe || !activeTab?.quaternaryInput) return null;
+    try {
+      return calculateChartWithSwe(swe, activeTab.quaternaryInput, settings, fixedStars, customParts);
+    } catch {
+      return null;
+    }
+  }, [swe, activeTab?.quaternaryInput, settings, fixedStars, customParts]);
+
+  // Persist settings updates
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<ChartSettings>) => {
+      setSettings((prev) => {
+        const next = { ...prev, ...patch };
+        if (activeAccount) {
+          saveAccountSettings(activeAccount.id, next, theme).catch(console.error);
+        }
+        return next;
+      });
+    },
+    [activeAccount, theme]
+  );
+
+  const handleToggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    if (activeAccount) {
+      saveAccountSettings(activeAccount.id, settings, next).catch(console.error);
+    }
+  };
+
+  // Tab management helpers
+  const openNewTabChart = useCallback((input: ChartInput, savedChartId?: string) => {
+    const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    setTabs((prev) => [
+      ...prev,
+      { id, title: input.name, kind: 'chart', chartInput: input, savedChartId },
+    ]);
+    setActiveTabId(id);
+    setMainMode('chart');
+    setSelection(null);
+  }, []);
+
+  const updateActiveTabInput = useCallback(
+    (updated: ChartInput) => {
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabId ? { ...t, title: updated.name, chartInput: updated } : t
+        )
+      );
+    },
+    [activeTabId]
+  );
+
+  const attachSecondaryChart = useCallback(
+    (secondary: ChartInput, label: string) => {
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === activeTabId
+            ? { ...t, secondaryInput: secondary, secondaryLabel: label }
+            : t
+        )
+      );
+      setMainMode('chart');
+    },
+    [activeTabId]
+  );
+
+  const clearSecondaryChart = () => {
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTabId
+          ? {
+              ...t,
+              secondaryInput: undefined,
+              secondaryLabel: undefined,
+              tertiaryInput: undefined,
+              quaternaryInput: undefined,
+            }
+          : t
+      )
+    );
+  };
+
+  const closeTab = (tabId: string) => {
+    setTabs((prev) => {
+      if (prev.length <= 1) return prev;
+      const filtered = prev.filter((t) => t.id !== tabId);
+      if (activeTabId === tabId) {
+        setActiveTabId(filtered[filtered.length - 1].id);
+      }
+      return filtered;
+    });
+  };
+
+  const handleSaveInputToAccount = async (inp: ChartInput) => {
+    if (!activeAccount) return;
+    await saveChart(activeAccount.id, inp);
+    setSavedCharts(await listCharts(activeAccount.id));
+  };
+
+  // Fixed stars & custom parts handlers
+  const handleSaveStar = async (star: FixedStarEntry) => {
+    if (!activeAccount) return;
+    await saveFixedStar(activeAccount.id, star);
+    setFixedStars(await listFixedStars(activeAccount.id));
+  };
+
+  const handleDeleteStar = async (starId: string) => {
+    if (!activeAccount) return;
+    await deleteFixedStar(starId);
+    setFixedStars(await listFixedStars(activeAccount.id));
+  };
+
+  const handleReplaceStars = async (stars: FixedStarEntry[]) => {
+    if (!activeAccount) return;
+    const saved = await replaceFixedStars(activeAccount.id, stars);
+    setFixedStars(saved);
+  };
+
+  const handleAddCustomPart = async (part: ArabicPartDefinition) => {
+    if (!activeAccount) return;
+    await saveCustomPart(activeAccount.id, part);
+    setCustomParts(await listCustomParts(activeAccount.id));
+  };
+
+  const handleDeleteCustomPart = async (partId: string) => {
+    if (!activeAccount) return;
+    await deleteCustomPart(partId);
+    setCustomParts(await listCustomParts(activeAccount.id));
+  };
+
+  const unreadSharesCount = incomingShares.filter((s) => !s.accepted).length;
+
+  // Loading / Error screen
+  if (epheError) {
+    return (
+      <div className="h-screen flex items-center justify-center p-6">
+        <div className="twk-card rounded-xl p-6 max-w-md text-center space-y-2">
+          <div className="text-rose-400 font-semibold">Erro ao carregar efemérides offline</div>
+          <div className="text-xs text-[var(--twk-text-muted)]">{epheError}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!swe || !activeAccount || !primaryChart || !activeTab) {
+    return (
+      <div className="h-screen flex flex-col items-center justify-center gap-3">
+        <div className="w-12 h-12 rounded-full border-2 border-[var(--twk-gold)] border-t-transparent animate-spin" />
+        <div className="text-sm font-semibold tracking-widest text-[var(--twk-gold)]">
+          TWK — THREE WISE KINGS
+        </div>
+        <div className="text-xs text-[var(--twk-text-muted)]">
+          Inicializando Swiss Ephemeris offline na memória do aplicativo...
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--twk-bg)] text-[var(--twk-text)]">
+      {/* === TOP HEADER BAR (Aspectarian-inspired precision bar) === */}
+      <header className="no-print h-12 px-3 border-b border-[var(--twk-border)] bg-[var(--twk-surface)] flex items-center justify-between gap-2 shrink-0">
+        {/* Left: Logo + Mode Navigation */}
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            onClick={() => setMainMode('chart')}
+            className="flex items-center gap-2 pr-2 border-r border-[var(--twk-border)] cursor-pointer shrink-0"
+          >
+            <img src={`${import.meta.env.BASE_URL}twk-icon.svg`} alt="TWK" className="w-7 h-7 rounded-md" />
+            <div className="text-left hidden sm:block leading-tight">
+              <div className="text-xs font-bold tracking-widest text-[var(--twk-gold)]">TWK</div>
+              <div className="text-[9.5px] text-[var(--twk-text-muted)] tracking-wide">Three Wise Kings</div>
+            </div>
+          </button>
+
+          {/* Navigation pills */}
+          <nav className="flex items-center gap-1 overflow-x-auto">
+            {(
+              [
+                ['chart', 'Mapa', Compass],
+                ['solar_return', 'Rev. Solar', Orbit],
+                ['fixed_stars', `Estrelas (${fixedStars.length})`, Star],
+                ['timeline', 'Linha do Tempo', CalendarClock],
+                ['electional', 'Eleições', Sparkles],
+                ['mundane', 'Mundana', Globe],
+              ] as Array<[MainMode, string, React.FC<{ className?: string }>]>
+            ).map(([mode, label, Icon]) => (
+              <button
+                key={mode}
+                onClick={() => setMainMode(mode)}
+                className={`px-2 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                  mainMode === mode
+                    ? 'bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] border border-[var(--twk-gold)]/40'
+                    : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] hover:bg-[var(--twk-surface-2)]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">{label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        {/* Center/Right: House System Quick Switch (Placidus / Regiomontanus highlighted) + Tools */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {/* Quick House System Selector */}
+          <div className="hidden xl:flex items-center bg-[var(--twk-surface-2)] border border-[var(--twk-border)] rounded-md p-0.5 text-[11px]">
+            <button
+              onClick={() => handleUpdateSettings({ houseSystem: 'placidus', presetId: 'custom' })}
+              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                settings.houseSystem === 'placidus'
+                  ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
+                  : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+              }`}
+              title="Sistema de Casas Placidus"
+            >
+              Placidus
+            </button>
+            <button
+              onClick={() => handleUpdateSettings({ houseSystem: 'regiomontanus', presetId: 'custom' })}
+              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+                settings.houseSystem === 'regiomontanus'
+                  ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
+                  : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+              }`}
+              title="Sistema de Casas Regiomontanus"
+            >
+              Regiomontanus
+            </button>
+            <select
+              value={
+                settings.houseSystem === 'placidus' || settings.houseSystem === 'regiomontanus'
+                  ? ''
+                  : settings.houseSystem
+              }
+              onChange={(e) => {
+                if (e.target.value) {
+                  handleUpdateSettings({
+                    houseSystem: e.target.value as HouseSystemId,
+                    presetId: 'custom',
+                  });
+                }
+              }}
+              title="Outros sistemas de casas tradicionais"
+              className={`bg-transparent px-1.5 py-0.5 outline-none cursor-pointer ${
+                settings.houseSystem !== 'placidus' && settings.houseSystem !== 'regiomontanus'
+                  ? 'text-[var(--twk-gold)] font-semibold'
+                  : 'text-[var(--twk-text-muted)]'
+              }`}
+            >
+              <option value="" disabled className="bg-[var(--twk-surface)] text-[var(--twk-text-muted)]">
+                Outros ▾
+              </option>
+              {HOUSE_SYSTEMS.filter((h) => !h.featured).map((h) => (
+                <option key={h.id} value={h.id} className="bg-[var(--twk-surface)] text-[var(--twk-text)]">
+                  {h.namePt}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Circular vs Square chart toggle */}
+          <button
+            onClick={() =>
+              handleUpdateSettings({
+                chartStyle: settings.chartStyle === 'circular' ? 'square' : 'circular',
+              })
+            }
+            title={
+              settings.chartStyle === 'circular'
+                ? 'Alternar para Mapa Quadrado Tradicional'
+                : 'Alternar para Roda Circular'
+            }
+            className={`p-1.5 rounded-md border text-xs cursor-pointer ${
+              settings.chartStyle === 'square'
+                ? 'border-[var(--twk-gold)] text-[var(--twk-gold)] bg-[var(--twk-gold-soft)]'
+                : 'border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+            }`}
+          >
+            <Grid2x2 className="w-4 h-4" />
+          </button>
+
+          {/* New Chart */}
+          <button
+            onClick={() => setShowNewChartModal(true)}
+            className="px-2.5 py-1.5 rounded-md bg-[var(--twk-gold)] text-[#0b0e14] font-semibold text-xs flex items-center gap-1 cursor-pointer hover:opacity-90"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Novo Mapa</span>
+          </button>
+
+          {/* Saved Charts / Profile button with incoming shares badge */}
+          <button
+            onClick={() => setShowAccountModal(true)}
+            className="relative px-2.5 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] hover:border-[var(--twk-gold)] text-xs flex items-center gap-1.5 cursor-pointer"
+            title="Perfil Pessoal, Memória de Mapas e Compartilhamento"
+          >
+            <FolderHeart className="w-3.5 h-3.5 text-[var(--twk-gold)]" />
+            <span className="hidden xl:inline max-w-[100px] truncate">{activeAccount.name}</span>
+            {unreadSharesCount > 0 && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-[#0b0e14] text-[10px] font-bold flex items-center justify-center">
+                {unreadSharesCount}
+              </span>
+            )}
+          </button>
+
+          {/* Settings */}
+          <button
+            onClick={() => setShowSettingsModal(true)}
+            title="Configurações Tradicionais & Escolas"
+            className="p-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+
+          {/* Print / PDF */}
+          <button
+            onClick={() => window.print()}
+            title="Imprimir / Salvar PDF"
+            className="hidden sm:flex p-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+
+          {/* Theme Toggle */}
+          <button
+            onClick={handleToggleTheme}
+            title="Alternar tema Claro / Escuro"
+            className="p-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] cursor-pointer"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+      </header>
+
+      {/* === MULTI-TAB WORKSPACE BAR (Aspectarian Style) === */}
+      <div className="no-print h-9 px-2 bg-[var(--twk-bg)] border-b border-[var(--twk-border)] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto">
+          {tabs.map((t) => {
+            const isActive = t.id === activeTab.id;
+            return (
+              <div
+                key={t.id}
+                onClick={() => {
+                  setActiveTabId(t.id);
+                  setSelection(null);
+                }}
+                className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-xs cursor-pointer border-t border-x whitespace-nowrap transition-colors ${
+                  isActive
+                    ? 'bg-[var(--twk-surface)] border-[var(--twk-border)] text-[var(--twk-gold)] font-medium'
+                    : 'bg-transparent border-transparent text-[var(--twk-text-muted)] hover:bg-[var(--twk-surface)]/50'
+                }`}
+              >
+                <span className="max-w-[160px] truncate">{t.title}</span>
+                {t.secondaryInput && (
+                  <span className="text-[9.5px] px-1 rounded bg-sky-500/20 text-sky-400">2x</span>
+                )}
+                {tabs.length > 1 && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTab(t.id);
+                    }}
+                    className="opacity-60 hover:opacity-100 hover:text-rose-400 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Active Chart Quick Actions */}
+        <div className="flex items-center gap-1.5 text-[11px] shrink-0">
+          <button
+            onClick={() =>
+              setShareModalState({ open: true, mode: 'send', input: activeTab.chartInput })
+            }
+            className="px-2 py-0.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-[var(--twk-gold)] text-[var(--twk-gold)] flex items-center gap-1 cursor-pointer"
+            title="Compartilhar este mapa com outros usuários/perfis"
+          >
+            <Share2 className="w-3 h-3" />
+            <span className="hidden sm:inline">Compartilhar</span>
+          </button>
+
+          <button
+            onClick={() => setShowEditChartModal(true)}
+            className="px-2 py-0.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-[var(--twk-gold)] text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] flex items-center gap-1 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span className="hidden sm:inline">Editar Dados</span>
+          </button>
+
+          {activeTab.secondaryInput ? (
+            <button
+              onClick={clearSecondaryChart}
+              className="px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 cursor-pointer"
+            >
+              Fechar Bi-Roda ✕
+            </button>
+          ) : (
+            <button
+              onClick={() => attachSecondaryChart(makeNowInput(activeTab.chartInput), 'Trânsitos Agora')}
+              className="px-2 py-0.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-sky-400 text-[var(--twk-text-muted)] hover:text-sky-400 cursor-pointer"
+              title="Sobrepor trânsitos atuais em Bi-Roda"
+            >
+              + Trânsitos
+            </button>
+          )}
+
+          <span
+            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px]"
+            title="Swiss Ephemeris carregado localmente na memória"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            Offline Ready
+          </span>
+        </div>
+      </div>
+
+      {/* === MAIN CONTENT STAGE === */}
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {mainMode === 'chart' && (
+          <>
+            {/* Mobile view switcher */}
+            <div className="no-print flex lg:hidden border-b border-[var(--twk-border)] bg-[var(--twk-surface)] text-xs">
+              <button
+                onClick={() => setMobilePane('wheel')}
+                className={`flex-1 py-1.5 font-medium ${
+                  mobilePane === 'wheel' ? 'text-[var(--twk-gold)] border-b-2 border-[var(--twk-gold)]' : 'text-[var(--twk-text-muted)]'
+                }`}
+              >
+                Roda do Mapa
+              </button>
+              <button
+                onClick={() => setMobilePane('details')}
+                className={`flex-1 py-1.5 font-medium ${
+                  mobilePane === 'details' ? 'text-[var(--twk-gold)] border-b-2 border-[var(--twk-gold)]' : 'text-[var(--twk-text-muted)]'
+                }`}
+              >
+                Detalhes & Técnicas
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 flex overflow-hidden">
+              {/* Left / Center Interactive Chart Stage */}
+              <section
+                className={`flex-1 min-w-0 flex flex-col items-center justify-center p-2 overflow-hidden ${
+                  mobilePane === 'details' ? 'hidden lg:flex' : 'flex'
+                }`}
+              >
+                {/* Compact Chart Metadata Header */}
+                <div className="w-full flex flex-wrap items-center justify-between gap-2 px-2 pb-1 text-xs shrink-0">
+                  <div>
+                    <span className="font-semibold text-sm">{primaryChart.input.name}</span>
+                    <span className="ml-2 text-[11px] text-[var(--twk-text-muted)]">
+                      {primaryChart.sect === 'diurnal' ? '☀ Diurno' : '☾ Noturno'} ·{' '}
+                      {HOUSE_SYSTEMS.find((h) => h.id === settings.houseSystem)?.namePt}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-[11px]">
+                    {primaryChart.outerMovingStars.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/35">
+                        ♅/♆ {primaryChart.outerMovingStars.length} est. movente(s)
+                      </span>
+                    )}
+                    {primaryChart.fixedStarConjunctions.length > 0 && (
+                      <button
+                        onClick={() => setMainMode('fixed_stars')}
+                        className="px-2 py-0.5 rounded-full bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] border border-[var(--twk-gold)]/35 cursor-pointer"
+                      >
+                        ★ {primaryChart.fixedStarConjunctions.length} conj. Estrelas Fixas
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center">
+                  {settings.chartStyle === 'square' ? (
+                    <SquareChart
+                      chart={primaryChart}
+                      selection={selection}
+                      onSelect={setSelection}
+                      theme={theme}
+                    />
+                  ) : (
+                    <ChartWheel
+                      chart={primaryChart}
+                      secondaryChart={secondaryChart}
+                      secondaryLabel={activeTab.secondaryLabel}
+                      tertiaryChart={tertiaryChart}
+                      quaternaryChart={quaternaryChart}
+                      selection={selection}
+                      onSelect={setSelection}
+                      theme={theme}
+                    />
+                  )}
+                </div>
+              </section>
+
+              {/* Right Interactive Details Sidebar (Aspectarian style) */}
+              <div
+                className={`w-full lg:w-[410px] xl:w-[450px] shrink-0 h-full overflow-hidden ${
+                  mobilePane === 'wheel' ? 'hidden lg:block' : 'block'
+                }`}
+              >
+                <DetailsSidebar
+                  chart={primaryChart}
+                  selection={selection}
+                  onSelect={setSelection}
+                  onOpenSecondaryChart={attachSecondaryChart}
+                  onOpenNewTabChart={(inp) => openNewTabChart(inp)}
+                  onAddCustomPart={handleAddCustomPart}
+                  onDeleteCustomPart={handleDeleteCustomPart}
+                  onOpenFixedStarsTab={() => setMainMode('fixed_stars')}
+                  onOpenSolarReturnTab={() => setMainMode('solar_return')}
+                />
+              </div>
+            </div>
+
+            {/* Bottom Interactive Time Scrubber */}
+            <TimeScrubber input={activeTab.chartInput} onChangeTime={updateActiveTabInput} />
+          </>
+        )}
+
+        {mainMode === 'solar_return' && (
+          <SolarReturnView
+            natalChart={primaryChart}
+            fixedStars={fixedStars}
+            customParts={customParts}
+            theme={theme}
+            onOpenNewTabChart={(inp) => openNewTabChart(inp)}
+            onOpenAsBiWheel={attachSecondaryChart}
+            onSaveChartToAccount={handleSaveInputToAccount}
+          />
+        )}
+
+        {mainMode === 'fixed_stars' && (
+          <FixedStarsManager
+            stars={fixedStars}
+            chart={primaryChart}
+            settings={settings}
+            onUpdateSettings={handleUpdateSettings}
+            onSaveStar={handleSaveStar}
+            onDeleteStar={handleDeleteStar}
+            onReplaceAllStars={handleReplaceStars}
+          />
+        )}
+
+        {mainMode === 'timeline' && <TimelineView chart={primaryChart} />}
+
+        {mainMode === 'electional' && (
+          <ElectionalView
+            baseInput={activeTab.chartInput}
+            settings={settings}
+            fixedStars={fixedStars}
+            customParts={customParts}
+            onOpenChart={(inp) => openNewTabChart(inp)}
+          />
+        )}
+
+        {mainMode === 'mundane' && (
+          <MundaneView
+            chart={primaryChart}
+            settings={settings}
+            fixedStars={fixedStars}
+            customParts={customParts}
+            theme={theme}
+            onOpenChart={(inp) => openNewTabChart(inp)}
+            onSaveChartToAccount={handleSaveInputToAccount}
+          />
+        )}
+      </main>
+
+      {/* === MODALS === */}
+      {showNewChartModal && (
+        <ChartFormModal
+          title="Novo Mapa Astrológico"
+          onClose={() => setShowNewChartModal(false)}
+          onSubmit={async (inp, saveToAccount) => {
+            let savedId: string | undefined;
+            if (saveToAccount && activeAccount) {
+              const rec = await saveChart(activeAccount.id, inp);
+              savedId = rec.id;
+              setSavedCharts(await listCharts(activeAccount.id));
+            }
+            openNewTabChart(inp, savedId);
+          }}
+        />
+      )}
+
+      {showEditChartModal && (
+        <ChartFormModal
+          title="Editar Dados do Mapa Atual"
+          initial={activeTab.chartInput}
+          onClose={() => setShowEditChartModal(false)}
+          onSubmit={async (inp, saveToAccount) => {
+            if (saveToAccount && activeAccount) {
+              const rec = await saveChart(activeAccount.id, inp, activeTab.savedChartId);
+              setSavedCharts(await listCharts(activeAccount.id));
+              setTabs((prev) =>
+                prev.map((t) =>
+                  t.id === activeTabId
+                    ? { ...t, title: inp.name, chartInput: rec.input, savedChartId: rec.id }
+                    : t
+                )
+              );
+            } else {
+              updateActiveTabInput(inp);
+            }
+          }}
+        />
+      )}
+
+      {showAccountModal && (
+        <AccountModal
+          activeAccount={activeAccount}
+          accounts={accounts}
+          savedCharts={savedCharts}
+          incomingShares={incomingShares}
+          onClose={() => setShowAccountModal(false)}
+          onSwitchAccount={(acc) => loadAccountData(acc, false)}
+          onCreateAccount={async (name, email, pass, handle, bio) => {
+            const acc = await createAccount(name, email, pass, handle, bio);
+            await loadAccountData(acc, false);
+          }}
+          onDeleteAccount={async (accId) => {
+            await deleteAccount(accId);
+            setAccounts(await listAccounts());
+          }}
+          onOpenChart={(rec) => openNewTabChart(rec.input, rec.id)}
+          onOpenChartInput={(inp) => openNewTabChart(inp)}
+          onOpenAsBiWheel={attachSecondaryChart}
+          onShareChart={(inp) => setShareModalState({ open: true, mode: 'send', input: inp })}
+          onOpenReceiveShare={() =>
+            setShareModalState({ open: true, mode: 'receive', input: activeTab.chartInput })
+          }
+          onDeleteChart={async (chartId) => {
+            await deleteChart(chartId);
+            setSavedCharts(await listCharts(activeAccount.id));
+          }}
+          onReloadAccountData={() => loadAccountData(activeAccount, true)}
+        />
+      )}
+
+      {shareModalState.open && (
+        <ShareChartModal
+          activeAccount={activeAccount}
+          accounts={accounts}
+          chartInput={shareModalState.input ?? activeTab.chartInput}
+          initialMode={shareModalState.mode}
+          onClose={() => setShareModalState((s) => ({ ...s, open: false }))}
+          onImportReceivedChart={async (payload, saveToAccount) => {
+            let savedId: string | undefined;
+            if (saveToAccount && activeAccount) {
+              const rec = await saveChart(
+                activeAccount.id,
+                payload.chartInput,
+                undefined,
+                `${payload.fromName} (${payload.fromHandle})`
+              );
+              savedId = rec.id;
+              setSavedCharts(await listCharts(activeAccount.id));
+            }
+            openNewTabChart(payload.chartInput, savedId);
+          }}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          settings={settings}
+          onUpdate={handleUpdateSettings}
+          onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+    </div>
+  );
+}

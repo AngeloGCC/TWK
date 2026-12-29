@@ -1,0 +1,39 @@
+{
+  "name": "twk-astrology",
+  "version": "1.0.0",
+  "description": "TWK (Three Wise Kings) — Software de Astrologia Ocidental Tradicional",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "electron:start": "electron electron/main.cjs",
+    "electron:build": "npm run build && electron-builder",
+    "cap:sync": "npm run build && npx cap sync"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "dexie": "^4.4.7",
+    "exceljs": "^4.4.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "swisseph-wasm": "^1.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}
