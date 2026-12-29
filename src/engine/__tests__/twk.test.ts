@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shiftChartMinutes } from '../../components/TimeScrubber';
 import { WORLD_CAPITALS } from '../../data/cities';
 import { findNearestOfflineCity, makeCurrentMomentChartInput } from '../../data/geolocation';
 import { decodeChartShareCode, encodeChartShareCode } from '../../storage/db';
@@ -429,5 +430,18 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     });
     expect(liveInput.latitude).toBe(-22.91);
     expect(liveInput.longitude).toBe(-43.17);
+
+    // Minute-level rectification stepping across midnight & year boundary
+    const dec31 = { ...j2000Input, year: 2025, month: 12, day: 31, hour: 23, minute: 59, second: 0 };
+    const nextMin = shiftChartMinutes(dec31, 1);
+    expect(nextMin.year).toBe(2026);
+    expect(nextMin.month).toBe(1);
+    expect(nextMin.day).toBe(1);
+    expect(nextMin.hour).toBe(0);
+    expect(nextMin.minute).toBe(0);
+    const prevMin = shiftChartMinutes(nextMin, -1);
+    expect(prevMin.year).toBe(2025);
+    expect(prevMin.hour).toBe(23);
+    expect(prevMin.minute).toBe(59);
   });
 });

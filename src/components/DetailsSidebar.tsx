@@ -35,11 +35,14 @@ import type {
   ZodiacalReleasingPeriod,
 } from '../engine/types';
 import type { WheelSelection } from './ChartWheel';
+import { shiftChartMinutes, shiftChartSeconds } from './TimeScrubber';
 
 interface DetailsSidebarProps {
   chart: CalculatedChart;
   selection: WheelSelection | null;
   onSelect: (sel: WheelSelection | null) => void;
+  onChangeChartTime: (updated: ChartInput) => void;
+  onSaveRectifiedChart: () => Promise<void>;
   onOpenSecondaryChart: (secondary: ChartInput, label: string) => void;
   onOpenNewTabChart: (input: ChartInput) => void;
   onAddCustomPart: (part: ArabicPartDefinition) => Promise<void>;
@@ -67,6 +70,8 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
   chart,
   selection,
   onSelect,
+  onChangeChartTime,
+  onSaveRectifiedChart,
   onOpenSecondaryChart,
   onOpenNewTabChart,
   onAddCustomPart,
@@ -76,6 +81,9 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
 }) => {
   const [tab, setTab] = useState<SidebarTab>('overview');
   const [forecastSub, setForecastSub] = useState<ForecastSubTab>('profections');
+  const [rectBaseline, setRectBaseline] = useState<ChartInput | null>(null);
+  const [rectOffsetMin, setRectOffsetMin] = useState<number>(0);
+  const [rectSavedMsg, setRectSavedMsg] = useState<string | null>(null);
 
   // Interactive states for forecasting panels
   const currentAge = Math.max(
@@ -1630,12 +1638,157 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
               </div>
             )}
 
-            {/* 6.9 RECTIFICATION (Animodar & Trutina Hermetis) */}
+            {/* 6.9 RECTIFICATION (Minute-Level Interactive Control + Animodar & Trutina Hermetis) */}
             {forecastSub === 'rectification' && (
               <div className="space-y-2.5 text-[11px]">
+                {/* Minute-Level Rectification Workbench */}
+                <div className="twk-panel rounded-lg p-3 border-l-2 border-l-[var(--twk-gold)] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)] font-semibold">
+                      Retificação Minuto a Minuto
+                    </span>
+                    <span className="font-mono-deg font-bold text-xs">
+                      {String(chart.input.hour).padStart(2, '0')}:{String(chart.input.minute).padStart(2, '0')}:{String(chart.input.second).padStart(2, '0')}
+                    </span>
+                  </div>
+
+                  {/* Live Angles Readout */}
+                  <div className="grid grid-cols-2 gap-2 font-mono-deg bg-[var(--twk-surface)] rounded p-2">
+                    <div>
+                      <span className="text-[var(--twk-gold)]">ASC:</span> {chart.ascendant.formatted}
+                    </div>
+                    <div>
+                      <span className="text-[var(--twk-gold)]">MC:</span> {chart.midheaven.formatted}
+                    </div>
+                  </div>
+
+                  {/* Quick Minute & Second Stepper Buttons */}
+                  <div className="flex flex-wrap gap-1 justify-between">
+                    {[-15, -5, -1, 1, 5, 15].map((delta) => (
+                      <button
+                        key={delta}
+                        onClick={() => {
+                          if (!rectBaseline) setRectBaseline(chart.input);
+                          setRectOffsetMin((m) => m + delta);
+                          onChangeChartTime(shiftChartMinutes(chart.input, delta));
+                        }}
+                        className={`flex-1 py-1 rounded font-mono-deg cursor-pointer border text-[11px] ${
+                          Math.abs(delta) === 1
+                            ? 'bg-[var(--twk-gold-soft)] border-[var(--twk-gold)]/50 text-[var(--twk-gold)] font-semibold'
+                            : 'bg-[var(--twk-surface)] border-[var(--twk-border)] hover:border-[var(--twk-gold)]'
+                        }`}
+                      >
+                        {delta > 0 ? `+${delta}m` : `${delta}m`}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Fine Second Trim + Direct Minute Input */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => onChangeChartTime(shiftChartSeconds(chart.input, -15))}
+                        className="px-2 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] font-mono-deg text-[10px] cursor-pointer"
+                      >
+                        −15s
+                      </button>
+                      <button
+                        onClick={() => onChangeChartTime(shiftChartSeconds(chart.input, 15))}
+                        className="px-2 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] font-mono-deg text-[10px] cursor-pointer"
+                      >
+                        +15s
+                      </button>
+                    </div>
+                    <label className="flex items-center gap-1 text-[10.5px] text-[var(--twk-text-muted)]">
+                      Ajuste direto:
+                      <input
+                        type="time"
+                        step={60}
+                        value={`${String(chart.input.hour).padStart(2, '0')}:${String(chart.input.minute).padStart(2, '0')}`}
+                        onChange={(e) => {
+                          const [hh, mm] = e.target.value.split(':').map(Number);
+                          if (Number.isFinite(hh) && Number.isFinite(mm)) {
+                            if (!rectBaseline) setRectBaseline(chart.input);
+                            onChangeChartTime({ ...chart.input, hour: hh, minute: mm, second: 0 });
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] font-mono-deg text-[var(--twk-text)]"
+                      />
+                    </label>
+                  </div>
+
+                  {/* Smooth Minute-by-Minute Slider (-60m .. +60m) */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] text-[var(--twk-text-muted)] font-mono-deg">
+                      <span>−60 min</span>
+                      <span className="text-[var(--twk-gold)]">
+                        Deslocamento: {rectOffsetMin >= 0 ? `+${rectOffsetMin}` : rectOffsetMin} min
+                      </span>
+                      <span>+60 min</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-60}
+                      max={60}
+                      step={1}
+                      value={Math.max(-60, Math.min(60, rectOffsetMin))}
+                      onChange={(e) => {
+                        const base = rectBaseline ?? chart.input;
+                        if (!rectBaseline) setRectBaseline(base);
+                        const nextOffset = Number(e.target.value);
+                        setRectOffsetMin(nextOffset);
+                        onChangeChartTime(shiftChartMinutes(base, nextOffset));
+                      }}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Save / Reset */}
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      onClick={async () => {
+                        await onSaveRectifiedChart();
+                        setRectBaseline(chart.input);
+                        setRectOffsetMin(0);
+                        setRectSavedMsg('Hora retificada salva na sua conta!');
+                        setTimeout(() => setRectSavedMsg(null), 2500);
+                      }}
+                      className="flex-1 py-1.5 rounded bg-[var(--twk-gold)] text-[#0b0e14] font-semibold cursor-pointer"
+                    >
+                      Salvar Hora Retificada
+                    </button>
+                    {rectBaseline && (
+                      <button
+                        onClick={() => {
+                          onChangeChartTime(rectBaseline);
+                          setRectOffsetMin(0);
+                        }}
+                        className="px-2.5 py-1.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] cursor-pointer"
+                      >
+                        Restaurar
+                      </button>
+                    )}
+                  </div>
+                  {rectSavedMsg && (
+                    <div className="text-emerald-400 text-[10.5px] font-medium">{rectSavedMsg}</div>
+                  )}
+                </div>
+
+                {/* Animodar of Ptolemy */}
                 <div className="twk-panel rounded-lg p-2.5 space-y-1">
-                  <div className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)]">
-                    Animodar de Ptolomeu
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)]">
+                      Animodar de Ptolomeu
+                    </span>
+                    <span
+                      className={`font-mono-deg text-[10px] px-1.5 py-0.5 rounded ${
+                        rectification.animodar.diffDegrees <= 0.35
+                          ? 'bg-emerald-500/20 text-emerald-300 font-semibold'
+                          : 'bg-[var(--twk-surface-3)] text-[var(--twk-text-muted)]'
+                      }`}
+                    >
+                      Δ {rectification.animodar.diffDegrees.toFixed(2)}° ({rectification.animodar.suggestedAngle})
+                    </span>
                   </div>
                   <p className="text-[var(--twk-text-muted)] leading-relaxed">{rectification.animodar.explanation}</p>
                   <div className="font-mono-deg pt-1">
@@ -1643,14 +1796,13 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                     ASC: {rectification.animodar.ascDegreeInSign.toFixed(2)}° · MC: {rectification.animodar.mcDegreeInSign.toFixed(2)}°
                   </div>
                 </div>
+
+                {/* Trutina Hermetis */}
                 <div className="twk-panel rounded-lg p-2.5 space-y-1">
                   <div className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)]">
                     Trutina de Hermes
                   </div>
                   <p className="text-[var(--twk-text-muted)] leading-relaxed">{rectification.trutinaHermetis.explanation}</p>
-                </div>
-                <div className="text-[11px] text-[var(--twk-text-muted)]">
-                  Dica: use a barra de controle de tempo na parte inferior (±1 min / ±4 min) para animar e retificar o Ascendente e o Meio do Céu em tempo real.
                 </div>
               </div>
             )}

@@ -410,6 +410,17 @@ export default function App() {
     setSavedCharts(await listCharts(activeAccount.id));
   };
 
+  const handleSaveActiveChartTime = useCallback(async () => {
+    if (!activeAccount || !activeTab) return;
+    const rec = await saveChart(activeAccount.id, activeTab.chartInput, activeTab.savedChartId);
+    setSavedCharts(await listCharts(activeAccount.id));
+    setTabs((prev) =>
+      prev.map((t) =>
+        t.id === activeTab.id ? { ...t, savedChartId: rec.id, chartInput: rec.input } : t
+      )
+    );
+  }, [activeAccount, activeTab]);
+
   // Fixed stars & custom parts handlers
   const handleSaveStar = async (star: FixedStarEntry) => {
     if (!activeAccount) return;
@@ -832,6 +843,8 @@ export default function App() {
                   chart={primaryChart}
                   selection={selection}
                   onSelect={setSelection}
+                  onChangeChartTime={updateActiveTabInput}
+                  onSaveRectifiedChart={handleSaveActiveChartTime}
                   onOpenSecondaryChart={attachSecondaryChart}
                   onOpenNewTabChart={(inp) => openNewTabChart(inp)}
                   onAddCustomPart={handleAddCustomPart}
@@ -843,7 +856,11 @@ export default function App() {
             </div>
 
             {/* Bottom Interactive Time Scrubber */}
-            <TimeScrubber input={activeTab.chartInput} onChangeTime={updateActiveTabInput} />
+            <TimeScrubber
+              input={activeTab.chartInput}
+              onChangeTime={updateActiveTabInput}
+              onSaveTime={handleSaveActiveChartTime}
+            />
           </>
         )}
 
