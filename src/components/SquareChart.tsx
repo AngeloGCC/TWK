@@ -43,8 +43,8 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
     HOUSE_SYSTEMS.find((h) => h.id === chart.settings.houseSystem)?.namePt ?? chart.settings.houseSystem;
 
   return (
-    <div className="flex items-center justify-center w-full h-full p-2 select-none">
-      <svg viewBox="0 0 600 600" className="w-full h-full max-w-[660px] max-h-[660px]">
+    <div className="flex items-center justify-center w-full h-full p-1 select-none">
+      <svg viewBox="0 0 600 600" className="w-full h-full max-w-[760px] max-h-[760px]">
         <rect x={0} y={0} width={600} height={600} fill={bg} stroke={gold} strokeWidth={2} />
 
         {housePolygons.map((hp) => {
@@ -84,7 +84,7 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
                 x={hp.cuspX}
                 y={hp.cuspY}
                 textAnchor="middle"
-                fontSize={10}
+                fontSize={11.5}
                 fill={gold}
                 fontWeight={700}
                 className="font-mono-deg"
@@ -95,16 +95,16 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
               {/* Planets inside the house */}
               {hPlanets.map((p, i) => {
                 const meta = PLANETS[p.id];
-                const yOff = (i - (hPlanets.length - 1) / 2) * 15;
+                const yOff = (i - (hPlanets.length - 1) / 2) * 19;
                 return (
                   <text
                     key={p.id}
                     x={hp.labelX}
                     y={hp.labelY + yOff}
                     textAnchor="middle"
-                    fontSize={11.5}
+                    fontSize={15}
                     fill={meta.color}
-                    fontWeight={600}
+                    fontWeight={700}
                     className="font-mono-deg cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
@@ -122,9 +122,9 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
                 <text
                   key={pt.definition.id}
                   x={hp.labelX}
-                  y={hp.labelY + (hPlanets.length * 8) + 12 + i * 12}
+                  y={hp.labelY + (hPlanets.length * 10) + 15 + i * 14}
                   textAnchor="middle"
-                  fontSize={9.5}
+                  fontSize={12}
                   fill={gold}
                 >
                   {pt.definition.id === 'fortune' ? '⊗' : '⊕'} {pt.position.deg}°{SIGNS[pt.position.signIndex].glyph}
@@ -136,9 +136,9 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
                 <text
                   key={st.star.id}
                   x={hp.labelX}
-                  y={hp.labelY + (hPlanets.length * 8) + 25 + i * 11}
+                  y={hp.labelY + (hPlanets.length * 10) + 30 + i * 12}
                   textAnchor="middle"
-                  fontSize={8.5}
+                  fontSize={10}
                   fill="#f5cc6c"
                 >
                   ★ {st.star.nome}

@@ -121,6 +121,7 @@ export default function App() {
   const [mainMode, setMainMode] = useState<MainMode>('chart');
   const [selection, setSelection] = useState<WheelSelection | null>(null);
   const [mobilePane, setMobilePane] = useState<'wheel' | 'details'>('wheel');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // Modals
   const [showNewChartModal, setShowNewChartModal] = useState(false);
@@ -828,31 +829,35 @@ export default function App() {
                       selection={selection}
                       onSelect={setSelection}
                       theme={theme}
+                      sidebarCollapsed={sidebarCollapsed}
+                      onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
                     />
                   )}
                 </div>
               </section>
 
-              {/* Right Interactive Details Sidebar (Aspectarian style) */}
-              <div
-                className={`w-full lg:w-[410px] xl:w-[450px] shrink-0 h-full overflow-hidden ${
-                  mobilePane === 'wheel' ? 'hidden lg:block' : 'block'
-                }`}
-              >
-                <DetailsSidebar
-                  chart={primaryChart}
-                  selection={selection}
-                  onSelect={setSelection}
-                  onChangeChartTime={updateActiveTabInput}
-                  onSaveRectifiedChart={handleSaveActiveChartTime}
-                  onOpenSecondaryChart={attachSecondaryChart}
-                  onOpenNewTabChart={(inp) => openNewTabChart(inp)}
-                  onAddCustomPart={handleAddCustomPart}
-                  onDeleteCustomPart={handleDeleteCustomPart}
-                  onOpenFixedStarsTab={() => setMainMode('fixed_stars')}
-                  onOpenSolarReturnTab={() => setMainMode('solar_return')}
-                />
-              </div>
+              {/* Right Interactive Details Sidebar (Aspectarian style — collapsible for huge map view) */}
+              {!sidebarCollapsed && (
+                <div
+                  className={`w-full lg:w-[390px] xl:w-[420px] shrink-0 h-full overflow-hidden ${
+                    mobilePane === 'wheel' ? 'hidden lg:block' : 'block'
+                  }`}
+                >
+                  <DetailsSidebar
+                    chart={primaryChart}
+                    selection={selection}
+                    onSelect={setSelection}
+                    onChangeChartTime={updateActiveTabInput}
+                    onSaveRectifiedChart={handleSaveActiveChartTime}
+                    onOpenSecondaryChart={attachSecondaryChart}
+                    onOpenNewTabChart={(inp) => openNewTabChart(inp)}
+                    onAddCustomPart={handleAddCustomPart}
+                    onDeleteCustomPart={handleDeleteCustomPart}
+                    onOpenFixedStarsTab={() => setMainMode('fixed_stars')}
+                    onOpenSolarReturnTab={() => setMainMode('solar_return')}
+                  />
+                </div>
+              )}
             </div>
 
             {/* Bottom Interactive Time Scrubber */}
