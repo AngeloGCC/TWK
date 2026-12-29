@@ -557,16 +557,81 @@ export function computeTemperament(
 
   const { primary, customName, meta } = classifyFromBalance(calorTotal, umidezTotal);
 
+  // Compute exact weighted share of each of the 4 humors (Colérico, Sanguíneo, Melancólico, Fleumático)
+  const humorWeights = {
+    choleric: 0,
+    sanguine: 0,
+    melancholic: 0,
+    phlegmatic: 0,
+  };
+  for (const f of factors) {
+    if (f.calor > 0 && f.umidez < 0) humorWeights.choleric += f.weight;
+    else if (f.calor > 0 && f.umidez > 0) humorWeights.sanguine += f.weight;
+    else if (f.calor < 0 && f.umidez < 0) humorWeights.melancholic += f.weight;
+    else if (f.calor < 0 && f.umidez > 0) humorWeights.phlegmatic += f.weight;
+  }
+
+  const totalW =
+    humorWeights.choleric +
+    humorWeights.sanguine +
+    humorWeights.melancholic +
+    humorWeights.phlegmatic;
+
+  // Largest-remainder rounding so the 4 percentages always sum cleanly to 100%
+  const fourKeys = ['choleric', 'sanguine', 'melancholic', 'phlegmatic'] as const;
+  const percentages = { choleric: 25, sanguine: 25, melancholic: 25, phlegmatic: 25 };
+  if (totalW > 0) {
+    const rawPcts = fourKeys.map((k) => {
+      const exact = (humorWeights[k] / totalW) * 100;
+      return { key: k, floor: Math.floor(exact), rem: exact - Math.floor(exact) };
+    });
+    let remSum = 100 - rawPcts.reduce((s, x) => s + x.floor, 0);
+    const byRem = [...rawPcts].sort((a, b) => b.rem - a.rem);
+    for (let i = 0; i < remSum; i++) {
+      byRem[i % byRem.length].floor += 1;
+    }
+    for (const item of rawPcts) {
+      percentages[item.key] = item.floor;
+    }
+  }
+
+  // Determine Secondary Temperament (highest weighted humor other than Primary;
+  // breaks ties by the stronger surviving net axis: Calor vs Umidez)
+  const candidates = fourKeys
+    .filter((k) => k !== primary && humorWeights[k] > 0)
+    .sort((a, b) => {
+      if (humorWeights[b] !== humorWeights[a]) return humorWeights[b] - humorWeights[a];
+      // Tie-break by proximity to net Calor/Umidez vector
+      const axisAffinity = (k: (typeof fourKeys)[number]) => {
+        const cSign = k === 'choleric' || k === 'sanguine' ? 1 : -1;
+        const uSign = k === 'sanguine' || k === 'phlegmatic' ? 1 : -1;
+        return cSign * calorTotal + uSign * umidezTotal;
+      };
+      return axisAffinity(b) - axisAffinity(a);
+    });
+
+  const secondary: TemperamentKind | null = candidates[0] ?? null;
+  const secondaryNamePt = secondary ? TEMPERAMENT_META[secondary].namePt : null;
+
   return {
     method: cfg.method,
     primary,
+    secondary,
     namePt: customName ?? meta.namePt,
+    secondaryNamePt,
     elementPt: meta.elementPt,
     humorPt: meta.humorPt,
     color: meta.color,
     description: meta.description,
     calorTotal,
     umidezTotal,
+    percentages,
+    humorWeights: {
+      choleric: round2(humorWeights.choleric),
+      sanguine: round2(humorWeights.sanguine),
+      melancholic: round2(humorWeights.melancholic),
+      phlegmatic: round2(humorWeights.phlegmatic),
+    },
     totals: { hot, cold, moist, dry },
     thermalBalance: calorTotal,
     moistureBalance: umidezTotal,

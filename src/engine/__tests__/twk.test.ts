@@ -449,6 +449,14 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     expect(natal.temperament.pillars).toHaveLength(5);
     expect(natal.temperament.calorTotal).toBe(natal.temperament.totals.hot - natal.temperament.totals.cold);
     expect(natal.temperament.umidezTotal).toBe(natal.temperament.totals.moist - natal.temperament.totals.dry);
+    const pctSum =
+      natal.temperament.percentages.choleric +
+      natal.temperament.percentages.sanguine +
+      natal.temperament.percentages.melancholic +
+      natal.temperament.percentages.phlegmatic;
+    expect(pctSum).toBe(100);
+    expect(natal.temperament.secondary).not.toBe(natal.temperament.primary);
+    expect(natal.temperament.secondaryNamePt).toBeTruthy();
 
     // Exact User Example 1: Cancer ASC (phlegmatic: -2 calor, +2 umidez) + Mars in House 1 (choleric: +1 calor, -1 umidez) -> (-1 calor, +1 umidez)
     const cancerOnlyCfg = {

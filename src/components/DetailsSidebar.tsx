@@ -514,14 +514,40 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                           ? 'Lilly / Bonatti'
                           : 'Personalizado'}
                     </div>
-                    <div className="text-sm font-bold mt-0.5 flex items-center gap-1.5" style={{ color: chart.temperament.color }}>
-                      {chart.temperament.namePt}
-                      <span className="text-[10.5px] font-normal text-[var(--twk-text-muted)]">
-                        · {chart.temperament.humorPt}
-                      </span>
+                    <div className="text-sm font-bold mt-0.5 flex flex-wrap items-center gap-1.5" style={{ color: chart.temperament.color }}>
+                      <span>{chart.temperament.namePt}</span>
+                      {chart.temperament.secondaryNamePt && (
+                        <span className="text-[10.5px] font-medium px-1.5 py-0.2 rounded bg-[var(--twk-surface-3)] text-[var(--twk-text)]">
+                          Secundário: {chart.temperament.secondaryNamePt}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <span className="text-[10px] text-[var(--twk-gold)] underline shrink-0">Detalhes / Config ▾</span>
+                </div>
+
+                {/* 4-Humor Stacked Percentage Bar & Breakdown */}
+                <div className="mt-2 space-y-1">
+                  <div className="h-2 w-full rounded-full overflow-hidden flex bg-[var(--twk-surface)]">
+                    <div style={{ width: `${chart.temperament.percentages.choleric}%`, backgroundColor: '#e06c5c' }} title={`Colérico: ${chart.temperament.percentages.choleric}%`} />
+                    <div style={{ width: `${chart.temperament.percentages.sanguine}%`, backgroundColor: '#64a8e8' }} title={`Sanguíneo: ${chart.temperament.percentages.sanguine}%`} />
+                    <div style={{ width: `${chart.temperament.percentages.melancholic}%`, backgroundColor: '#6cb87e' }} title={`Melancólico: ${chart.temperament.percentages.melancholic}%`} />
+                    <div style={{ width: `${chart.temperament.percentages.phlegmatic}%`, backgroundColor: '#7c8be8' }} title={`Fleumático: ${chart.temperament.percentages.phlegmatic}%`} />
+                  </div>
+                  <div className="grid grid-cols-4 gap-1 font-mono-deg text-[10px] text-center">
+                    <div className="rounded bg-[#e06c5c]/15 text-[#f09285] py-0.5">
+                      Col {chart.temperament.percentages.choleric}%
+                    </div>
+                    <div className="rounded bg-[#64a8e8]/15 text-[#8cc2f5] py-0.5">
+                      San {chart.temperament.percentages.sanguine}%
+                    </div>
+                    <div className="rounded bg-[#6cb87e]/15 text-[#8fd4a0] py-0.5">
+                      Mel {chart.temperament.percentages.melancholic}%
+                    </div>
+                    <div className="rounded bg-[#7c8be8]/15 text-[#a4b0f5] py-0.5">
+                      Fle {chart.temperament.percentages.phlegmatic}%
+                    </div>
+                  </div>
                 </div>
 
                 {/* Signed Calor & Umidez Net Totals */}

@@ -419,13 +419,27 @@ export interface TemperamentPillarSummary {
 export interface TemperamentReport {
   method: TemperamentMethodId;
   primary: TemperamentKind;
+  secondary: TemperamentKind | null;
   namePt: string;
+  secondaryNamePt: string | null;
   elementPt: string;
   humorPt: string;
   color: string;
   description: string;
   calorTotal: number;   // signed net heat
   umidezTotal: number;  // signed net moisture
+  percentages: {
+    choleric: number;
+    sanguine: number;
+    melancholic: number;
+    phlegmatic: number;
+  };
+  humorWeights: {
+    choleric: number;
+    sanguine: number;
+    melancholic: number;
+    phlegmatic: number;
+  };
   totals: {
     hot: number;
     cold: number;
