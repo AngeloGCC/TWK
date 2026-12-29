@@ -128,6 +128,7 @@ export default function App() {
   const [showEditChartModal, setShowEditChartModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showNewTabMenu, setShowNewTabMenu] = useState(false);
   const [shareModalState, setShareModalState] = useState<{
     open: boolean;
     mode: 'send' | 'receive';
@@ -659,41 +660,145 @@ export default function App() {
       </header>
 
       {/* === MULTI-TAB WORKSPACE BAR (Aspectarian Style) === */}
-      <div className="no-print h-9 px-2 bg-[var(--twk-bg)] border-b border-[var(--twk-border)] flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto">
-          {tabs.map((t) => {
-            const isActive = t.id === activeTab.id;
-            return (
-              <div
-                key={t.id}
-                onClick={() => {
-                  setActiveTabId(t.id);
-                  setSelection(null);
-                }}
-                className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-xs cursor-pointer border-t border-x whitespace-nowrap transition-colors ${
-                  isActive
-                    ? 'bg-[var(--twk-surface)] border-[var(--twk-border)] text-[var(--twk-gold)] font-medium'
-                    : 'bg-transparent border-transparent text-[var(--twk-text-muted)] hover:bg-[var(--twk-surface)]/50'
-                }`}
-              >
-                <span className="max-w-[160px] truncate">{t.title}</span>
-                {t.secondaryInput && (
-                  <span className="text-[9.5px] px-1 rounded bg-sky-500/20 text-sky-400">2x</span>
-                )}
-                {tabs.length > 1 && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
+      <div className="no-print relative h-10 px-2 bg-[var(--twk-bg)] border-b border-[var(--twk-border)] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1 min-w-0 flex-1">
+          <div className="flex items-center gap-1 overflow-x-auto py-1">
+            {tabs.map((t) => {
+              const isActive = t.id === activeTab.id;
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => {
+                    setActiveTabId(t.id);
+                    setMainMode('chart');
+                    setSelection(null);
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button === 1 && tabs.length > 1) {
+                      e.preventDefault();
                       closeTab(t.id);
+                    }
+                  }}
+                  className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-t-md text-xs cursor-pointer border-t border-x whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-[var(--twk-surface)] border-[var(--twk-gold)]/60 text-[var(--twk-gold)] font-semibold'
+                      : 'bg-[var(--twk-surface-2)]/50 border-[var(--twk-border-subtle)] text-[var(--twk-text-muted)] hover:bg-[var(--twk-surface)]/70 hover:text-[var(--twk-text)]'
+                  }`}
+                >
+                  <span className="max-w-[170px] truncate">{t.title}</span>
+                  {t.secondaryInput && (
+                    <span className="text-[9.5px] px-1 rounded bg-sky-500/20 text-sky-400">2x</span>
+                  )}
+                  {tabs.length > 1 && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(t.id);
+                      }}
+                      title="Fechar aba"
+                      className="opacity-70 hover:opacity-100 hover:text-rose-400 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* "+" New Map Tab Button + Quick Picker Menu */}
+          <div className="relative shrink-0">
+            <button
+              onClick={() => setShowNewTabMenu((v) => !v)}
+              title="Abrir outro mapa em nova aba"
+              className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs cursor-pointer transition-colors ${
+                showNewTabMenu
+                  ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-semibold'
+                  : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)]'
+              }`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline text-[11px]">Aba</span>
+            </button>
+
+            {showNewTabMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-30"
+                  onClick={() => setShowNewTabMenu(false)}
+                />
+                <div className="absolute left-0 top-full mt-1 w-72 rounded-xl twk-card shadow-2xl z-40 p-2 space-y-1 text-xs">
+                  <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--twk-gold)] font-semibold">
+                    Abrir Mapa em Nova Aba ({tabs.length} aberta{tabs.length > 1 ? 's' : ''})
+                  </div>
+
+                  <button
+                    onClick={() => {
+                      setShowNewTabMenu(false);
+                      setShowNewChartModal(true);
                     }}
-                    className="opacity-60 hover:opacity-100 hover:text-rose-400 cursor-pointer"
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--twk-surface-2)] flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <X className="w-3 h-3" />
+                    <Plus className="w-3.5 h-3.5 text-[var(--twk-gold)]" />
+                    Criar Novo Mapa (Natal / Horária / Evento)
                   </button>
-                )}
-              </div>
-            );
-          })}
+
+                  <button
+                    onClick={() => {
+                      setShowNewTabMenu(false);
+                      openNewTabChart(
+                        makeCurrentMomentChartInput(deviceLocation, `Horária (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`)
+                      );
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--twk-surface-2)] flex items-center gap-2 cursor-pointer"
+                  >
+                    <LocateFixed className="w-3.5 h-3.5 text-emerald-400" />
+                    Mapa do Momento (Agora · Meu Local)
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowNewTabMenu(false);
+                      openNewTabChart({
+                        ...activeTab.chartInput,
+                        id: undefined,
+                        name: `${activeTab.chartInput.name} (Cópia)`,
+                      });
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--twk-surface-2)] flex items-center gap-2 cursor-pointer"
+                  >
+                    <Grid2x2 className="w-3.5 h-3.5 text-sky-400" />
+                    Duplicar Aba Atual
+                  </button>
+
+                  {savedCharts.length > 0 && (
+                    <div className="pt-1.5 mt-1 border-t border-[var(--twk-border)]">
+                      <div className="px-2 py-1 text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)]">
+                        Mapas Salvos na Conta ({savedCharts.length})
+                      </div>
+                      <div className="max-h-52 overflow-y-auto space-y-0.5">
+                        {savedCharts.map((rec) => (
+                          <button
+                            key={rec.id}
+                            onClick={() => {
+                              setShowNewTabMenu(false);
+                              openNewTabChart(rec.input, rec.id);
+                            }}
+                            className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--twk-surface-2)] cursor-pointer"
+                          >
+                            <div className="font-medium truncate">{rec.input.name}</div>
+                            <div className="text-[10px] font-mono-deg text-[var(--twk-text-muted)] truncate">
+                              {String(rec.input.day).padStart(2, '0')}/{String(rec.input.month).padStart(2, '0')}/{rec.input.year} · {rec.input.locationName}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
         </div>
 
         {/* Active Chart Quick Actions */}
