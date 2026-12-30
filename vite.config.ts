@@ -41,7 +41,22 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,data,woff2,json}'],
+        globIgnores: ['manual.html', 'manual-img/**'],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) =>
+              url.pathname.endsWith('/manual.html') || url.pathname.includes('/manual-img/'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'twk-manual-cache',
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
+            },
+          },
+        ],
       },
     }),
   ],
