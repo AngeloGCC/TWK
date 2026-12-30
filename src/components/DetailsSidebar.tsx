@@ -504,21 +504,21 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
 
   return (
     <aside className="flex flex-col h-full w-full overflow-hidden bg-[var(--twk-surface)] border-l border-[var(--twk-border)]">
-      {/* Sidebar Tab Strip */}
-      <div className="flex items-center border-b border-[var(--twk-border)] px-1 pt-1.5 gap-0.5 overflow-x-auto shrink-0">
+      {/* Sidebar Tab Strip — clean wrap so all 7 tabs remain 100% readable without clipping */}
+      <div className="flex flex-wrap items-center border-b border-[var(--twk-border)] px-1.5 py-1 gap-1 shrink-0 bg-[var(--twk-surface)]">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-2 py-1.5 text-[11.5px] font-medium rounded-t-md border-b-2 transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
+            className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1 ${
               tab === t.id
-                ? 'border-[var(--twk-gold)] text-[var(--twk-gold)] bg-[var(--twk-surface-2)]'
-                : 'border-transparent text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+                ? 'border-[var(--twk-gold)]/70 text-[var(--twk-gold)] bg-[var(--twk-gold-soft)] font-semibold'
+                : 'border-transparent text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] hover:bg-[var(--twk-surface-2)]'
             }`}
           >
             {t.label}
             {t.badge !== undefined && t.badge > 0 && (
-              <span className="px-1 py-0.2 rounded-full text-[10px] bg-[var(--twk-surface-3)] text-[var(--twk-gold)]">
+              <span className="px-1 py-0.2 rounded-full text-[9.5px] bg-[var(--twk-surface-3)] text-[var(--twk-gold)]">
                 {t.badge}
               </span>
             )}

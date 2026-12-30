@@ -8,8 +8,8 @@ interface HelpGuideModalProps {
 interface GuideItem {
   title: string;
   forBeginners: string;
+  howToUse: string;
   where: string;
-  summary: string;
   details: string[];
 }
 
@@ -27,349 +27,541 @@ const GUIDE_SECTIONS: GuideSection[] = [
     icon: '🌱',
     items: [
       {
-        title: 'O que é Astrologia Ocidental Tradicional?',
+        title: 'Astrologia Ocidental Tradicional vs. Moderna',
         forBeginners:
-          'Serve para entender o mapa do céu como os astrólogos clássicos (gregos, árabes, medievais e renascentistas) faziam: com foco prático em acontecimentos concretos, caráter, saúde/temperamento e previsões objetivas.',
-        where: 'Base de todo o TWK (Three Wise Kings)',
-        summary:
-          'Diferente da astrologia moderna psicológica, a tradição usa os 7 astros visíveis a olho nu (Sol, Lua, Mercúrio, Vênus, Marte, Júpiter e Saturno), regras claras de força planetária e técnicas clássicas de previsão.',
+          'Serve para entender o mapa do céu de forma objetiva e prática, como faziam Ptolomeu, Doroteu, Bonatti, William Lilly e Culpeper — avaliando caráter, acontecimentos concretos, saúde e previsões.',
+        howToUse:
+          'Comece sempre olhando a aba "Resumo" (Seita, Temperamento e Planeta Mais Forte) antes de mergulhar em aspectos e previsões.',
+        where: 'Base de todo o TWK',
         details: [
-          'Os 7 astros clássicos regem os 12 signos (sem usar Urano, Netuno ou Plutão como regentes).',
-          'Urano e Netuno aparecem no TWK apenas como "estrelas fixas moventes" quando tocam exatamente um planeta clássico.',
-          'Tudo no mapa é avaliado por critérios verificáveis: Seita (dia/noite), Dignidade Essencial, Casa, Aspectos e Recepção.',
+          'Usa os 7 planetas clássicos (Sol, Lua, Mercúrio, Vênus, Marte, Júpiter e Saturno) como regentes dos 12 signos.',
+          'Urano e Netuno só entram como "estrelas fixas moventes" em conjunção ou oposição exata a um planeta clássico.',
         ],
       },
       {
-        title: 'Tipos de Mapa: Natal, Horária, Elecional, Rev. Solar e Mundano',
+        title: 'Os 5 Tipos de Mapa (Natal, Horário, Elecional, Rev. Solar e Mundano)',
         forBeginners:
-          'Serve para saber qual mapa abrir conforme a sua pergunta: vida da pessoa (Natal), dúvida específica (Horária), escolher uma boa data (Elecional), previsão do aniversário (Rev. Solar) ou o ano de um país (Mundano).',
-        where: 'Botão "+ Novo Mapa" e abas do topo',
-        summary:
-          'Cada ramo da astrologia tradicional responde a um tipo diferente de pergunta usando o mesmo céu.',
+          'Serve para escolher qual tipo de mapa levantar conforme sua necessidade: vida (Natal), pergunta pontual (Horária), escolher uma data (Elecional), o ano do aniversário (Rev. Solar) ou o ano de um país (Mundano).',
+        howToUse:
+          'Clique em "+ Novo Mapa", escolha a Categoria e digite data, hora e cidade (ou use "Meu Local" para levantar na hora atual).',
+        where: 'Botão "+ Novo Mapa" e abas do cabeçalho',
         details: [
-          'Mapa Natal: foto do céu na hora e cidade exatas do nascimento — mostra temperamento, vocação e tendências da vida.',
-          'Astrologia Horária: mapa do instante em que surge uma pergunta concreta ("vou conseguir o emprego?", "onde está o objeto perdido?").',
-          'Astrologia Elecional: escolher o melhor dia e hora para começar algo importante (casamento, empresa, viagem).',
-          'Revolução Solar: mapa do instante exato em que o Sol volta ao grau do seu nascimento a cada ano — mostra os temas daquele ano de vida.',
-          'Astrologia Mundana: estuda o ano de um país a partir do ingresso do Sol em 0° de Áries calculado para a capital.',
+          'Natal: hora e cidade exatas do nascimento.',
+          'Horária: instante exato em que surge uma pergunta séria.',
+          'Elecional: escolha de um momento favorável futuro para iniciar um projeto.',
+          'Revolução Solar: retorno exato do Sol ao grau natal a cada aniversário.',
+          'Mundano: ingresso do Sol em 0° de Áries calculado para a capital de um país.',
         ],
       },
       {
-        title: 'Signos, Casas, Ângulos (AC / MC) e Seita (Diurno / Noturno)',
+        title: 'Signos, Casas e Ângulos (AC, MC, DC, IC)',
         forBeginners:
-          'Serve para saber "como" um planeta age (Signo), "em qual área da vida" ele atua (Casa) e se o mapa é de dia ou de noite (Seita), o que muda quais planetas são mais favoráveis.',
-        where: 'Roda do Mapa e painel lateral → "Resumo"',
-        summary:
-          'Signos mostram o estilo/qualidade; Casas mostram os assuntos concretos; Seita indica se o Sol está acima ou abaixo do horizonte.',
+          'Serve para ler o básico de qualquer mapa: o Signo mostra "como" o planeta age, a Casa mostra "em qual área da vida" ele atua e os 4 Ângulos são os pontos mais fortes do mapa.',
+        howToUse:
+          'Clique em qualquer planeta ou linha de casa diretamente na roda do mapa para abrir o cartão explicativo no topo da coluna direita.',
+        where: 'Roda do Mapa e aba "Resumo"',
         details: [
-          'AC (Ascendente, Casa 1): representa o corpo, a aparência, o temperamento e o início da vida. Muda 1° a cada ~4 minutos!',
-          'MC (Meio do Céu, Casa 10): carreira, honra, reputação e ações públicas. DC (Casa 7): parcerias/casamento. IC (Casa 4): família/raízes.',
-          'Mapa Diurno (Sol acima do horizonte, Casas 7–12): Sol, Júpiter e Saturno estão "na sua seita" (agem melhor).',
-          'Mapa Noturno (Sol abaixo do horizonte, Casas 1–6): Lua, Vênus e Marte estão "na sua seita".',
-        ],
-      },
-      {
-        title: 'Dignidades, Aspectos e Recepção (em linguagem simples)',
-        forBeginners:
-          'Serve para responder três perguntas básicas sobre qualquer planeta: "Ele tem força para agir?" (Dignidade), "Ele conversa com outros planetas?" (Aspecto) e "Eles se ajudam?" (Recepção).',
-        where: 'Painel lateral → "Dignidades" e "Aspectos"',
-        summary:
-          'Um planeta forte (em Domicílio ou Exaltação) cumpre melhor o que promete; um planeta fraco (Exílio ou Queda) encontra obstáculos ou age fora do seu ambiente.',
-        details: [
-          'Aspectos são ângulos exatos entre planetas: Conjunção (0°, união), Sextil (60°, oportunidade leve), Quadratura (90°, tensão/esforço), Trígono (120°, fluidez) e Oposição (180°, confronto/separação).',
-          'Aplicativo significa que o aspecto está se formando (acontecimento futuro); Separativo significa que já passou.',
-          'Recepção ocorre quando um planeta está no signo/dignidade de outro — como um hóspede sendo bem acolhido na casa de um amigo.',
+          'AC (Casa 1): corpo, temperamento, aparência e início de tudo.',
+          'MC (Casa 10): carreira, honra, reputação e realizações públicas.',
+          'DC (Casa 7): casamento, noivos, sócios e adversários declarados.',
+          'IC (Casa 4): família, lar, pais, raízes e bens imóveis.',
         ],
       },
     ],
   },
   {
-    id: 'interactive',
+    id: 'wheel_time',
     label: 'Mapa & Tempo Real',
     icon: '⏱',
     items: [
       {
-        title: 'Arrastar Astros e Ângulos na Roda (+ Ctrl para parar os signos)',
+        title: 'Arrastar Astros e Ângulos (+ Ctrl para parar signos)',
         forBeginners:
-          'Serve para "brincar com o tempo" visualmente: ver quando um planeta muda de signo, quando forma um aspecto exato ou ajustar o Ascendente sem precisar digitar datas toda hora.',
-        where: 'Roda do Mapa (arraste qualquer planeta, Nodo, AC ou MC)',
-        summary:
-          'Gire visualmente qualquer astro na roda para avançar (anti-horário) ou recuar (horário) o mapa em tempo real.',
+          'Serve para avançar ou recuar o tempo visualmente mexendo diretamente num astro da roda — ótimo para ver quando um planeta muda de signo, forma um aspecto exato ou ajustar o Ascendente.',
+        howToUse:
+          'Clique e segure em qualquer planeta (ou em AC/MC) e arraste no sentido anti-horário para avançar o tempo (ou horário para voltar). Segure Ctrl para travar o anel dos signos parado e Shift para ajuste 10× mais fino.',
+        where: 'Roda do Mapa',
         details: [
-          'Segure Ctrl para manter o anel dos signos parado enquanto arrasta ou anima o mapa — assim os signos não giram e você acompanha o planeta grau a grau dentro do signo.',
-          'Segure Shift enquanto arrasta para ajuste fino (10× mais preciso).',
-          'Arrastar Sol/Lua usa cálculo exato nas Efemérides Suíças (1° do Sol ≈ 1 dia; 1° da Lua ≈ 1h50m). Arrastar AC ou MC ajusta ~4 min por grau (ideal para retificação visual).',
+          '1° do Sol ≈ 1 dia; 1° da Lua ≈ 1h50m; 1° de AC ou MC ≈ 4 minutos.',
+          'Um clique rápido sem arrastar apenas seleciona o astro sem alterar o horário.',
         ],
       },
       {
-        title: 'Botão "Ao Vivo (1s)" — Céu em Tempo Real',
+        title: 'Modo "Ao Vivo (1s)" e Aceleração (1× a 10×)',
         forBeginners:
-          'Serve para acompanhar o céu mudando segundo a segundo no momento presente — excelente para praticar astrologia horária ou ver a Lua e o Ascendente avançarem ao vivo.',
-        where: 'Barra inferior de tempo → botão "● Ao Vivo"',
-        summary:
-          'Sincroniza o mapa com o relógio atual do dispositivo e recalcula automaticamente a cada 1 segundo.',
+          'Serve para ver o céu se movendo em tempo real (a cada segundo) ou assistir aos planetas caminharem acelerados na sua frente para localizar trânsitos e janelas favoráveis.',
+        howToUse:
+          'Na barra inferior, clique em "● Ao Vivo" para atualizar a cada 1 segundo (exibindo segundos de arco do AC e da Lua), ou escolha um passo (1 seg até 1 ano) e clique em ◀ / ▶ ou 1×, 2×, 3×, 5×, 10×.',
+        where: 'Barra inferior de tempo',
         details: [
-          'Exibe ao vivo no rodapé os segundos de arco do Ascendente (~15″/seg) e da Lua (~0,55″/seg).',
-          'Pausa automaticamente assim que você arrasta um astro ou clica em ajustes manuais.',
+          'Segure Ctrl durante animações rápidas (dias/meses) para manter o zodíaco imóvel enquanto os planetas orbitam.',
+          'Use −5m, −1m, +1m, +5m e "Salvar Hora" para retificação fina.',
         ],
       },
       {
-        title: 'Aceleração do Tempo (1×, 2×, 3×, 5×, 10×) e Reverso',
+        title: 'Sistemas de Casas, Multi-Abas, Zoom e Mapa Quadrado',
         forBeginners:
-          'Serve para assistir ao céu "correndo na frente dos olhos" — útil para ver quando acontecem trânsitos, retrogradações, conjunções ou encontrar bons horários elecionais.',
-        where: 'Barra inferior de tempo → botões ◀ / ▶ e 1× a 10×',
-        summary:
-          'Anima continuamente o mapa para frente ou para trás combinando a unidade escolhida (1 seg até 1 ano) com a velocidade (1× a 10×).',
+          'Serve para adaptar o cálculo à escola desejada (Placidus para natal, Regiomontanus para horária, Signos Inteiros para helenística) e trabalhar com vários mapas abertos ao mesmo tempo.',
+        howToUse:
+          'Troque casas no seletor compacto do cabeçalho ("Placidus | Regiomontanus | Outros"), abra novas abas em "+ Aba", dê zoom em −/100%/+ ou clique no ícone de grade para o Mapa Quadrado medieval.',
+        where: 'Cabeçalho, Barra de Abas e canto superior direito da roda',
         details: [
-          'Dica: segure Ctrl durante animações em dias ou meses para travar os signos parados e ver os planetas orbitando suavemente.',
-          'Use os botões −5m, −1m, +1m, +5m e "Salvar Hora" para retificação fina de nascimento.',
-        ],
-      },
-      {
-        title: 'Multi-Abas, Bi-Roda, Zoom e Mapa Quadrado',
-        forBeginners:
-          'Serve para comparar vários mapas ao mesmo tempo (ex.: seu mapa natal aberto numa aba e o de outra pessoa ou uma horária em outra) ou sobrepor os trânsitos de hoje sobre o mapa natal.',
-        where: 'Barra de abas ("+ Aba"), "+ Trânsitos", topo da roda e ícone de grade',
-        summary:
-          'Abra quantas abas precisar, sobreponha mapas em Bi-Roda, amplie o mapa em tela cheia ("Expandir") ou use o formato Quadrado medieval.',
-        details: [
-          'Use − / 100% / + no canto superior direito da roda para dar zoom sem perda de qualidade (vetor SVG).',
-          'O ícone de grade no cabeçalho alterna entre a Roda Circular e o Mapa Quadrado tradicional (Bonatti/Lilly).',
+          'Botão "Expandir" recolhe o painel lateral para deixar a roda em tela ampla.',
+          'Botões SVG, PNG e Impressora exportam o mapa em alta resolução ou PDF.',
         ],
       },
     ],
   },
   {
-    id: 'dignities',
-    label: 'Dignidades & Temperamento',
-    icon: '⚖',
+    id: 'overview_tab',
+    label: 'Aba Resumo',
+    icon: '📋',
     items: [
       {
-        title: 'Pontuação Clássica de Dignidades Essenciais e Acidentais',
+        title: 'Seita do Mapa (Diurno / Noturno) e Regente de Seita',
         forBeginners:
-          'Serve para medir rapidamente quais planetas estão fortes (capazes de trazer resultados bons e consistentes) e quais estão debilitados no mapa.',
-        where: 'Painel lateral → abas "Resumo" e "Dignidades"',
-        summary:
-          'Pontuação tradicional de Bonatti, William Lilly, John Frawley e Robert Zoller.',
+          'Serve para saber qual "equipe" de planetas age de forma mais construtiva no mapa. A mesma posição de Marte ou Saturno muda bastante entre um mapa de dia e um mapa de noite.',
+        howToUse:
+          'Verifique o cartão "Seita do Mapa" logo no topo do Resumo: Diurno (Sol acima do horizonte, Casas 7–12) ou Noturno (Sol abaixo, Casas 1–6).',
+        where: 'Painel lateral → Resumo',
         details: [
-          'Domicílio +5, Exílio −5, Exaltação +4, Queda −4, Triplicidade +3, Termo +2 e Face +1.',
-          'Mostra também força acidental: Júbilo planetário, Hayz/Halb, velocidade, orientalidade, Combustão, Sob os Raios, Cazimi e Lua Fora de Curso.',
+          'Equipe Diurna: Sol (chefe), Júpiter (maior benéfico) e Saturno (maléfico mais moderado de dia).',
+          'Equipe Noturna: Lua (chefe), Vênus (maior benéfico) e Marte (maléfico mais moderado à noite).',
+        ],
+      },
+      {
+        title: 'Dia Planetário e Horas Planetárias Desiguais',
+        forBeginners:
+          'Serve para identificar o planeta que rege o dia e a hora exata do mapa — essencial na Astrologia Horária (para testar a radicalidade da pergunta), na Elecional e na magia/medicina tradicional.',
+        howToUse:
+          'Consulte o cartão "Dia & Hora Planetária" no Resumo. O TWK calcula automaticamente o nascer e o pôr do Sol reais na cidade do mapa e divide o dia e a noite em 12 horas desiguais cada.',
+        where: 'Painel lateral → Resumo',
+        details: [
+          'Se o Regente da Hora for o mesmo planeta (ou do mesmo elemento) do Regente do Ascendente, o mapa horário é considerado "radical" (apto para julgamento).',
+        ],
+      },
+      {
+        title: 'Sizígia Pré-Natal (SAN — Lua Nova ou Cheia Anterior)',
+        forBeginners:
+          'Serve como um dos 5 pontos vitais (hylegiacos) usados para calcular o Almuten Figuris, o Hyleg e a retificação pelo método Animodar de Ptolomeu.',
+        howToUse:
+          'Veja o grau e a casa no cartão "Sizígia Pré-Natal". O programa encontra automaticamente o último eclipse/lunação (Lua Nova ou Lua Cheia) exato anterior ao nascimento.',
+        where: 'Painel lateral → Resumo',
+        details: [
+          'Na retificação Animodar, o grau do regente da Sizígia tende a espelhar o grau do Ascendente ou do Meio do Céu.',
+        ],
+      },
+      {
+        title: 'Mansão Lunar (28 Mansões Árabes)',
+        forBeginners:
+          'Serve sobretudo em Astrologia Elecional (escolher boas datas para viagens, casamentos, cura, estudos ou comércio) conforme a posição exata da Lua nas 28 divisões do zodíaco.',
+        howToUse:
+          'Leia o nome árabe, nome em português e indicação tradicional da mansão no cartão "Ângulos & Mansão Lunar" no Resumo.',
+        where: 'Painel lateral → Resumo',
+        details: [
+          'Cada Mansão cobre 12°51′26″ do zodíaco (360° ÷ 28).',
         ],
       },
       {
         title: 'Planeta Mais Bem Dignificado (e Desempate)',
         forBeginners:
-          'Serve para descobrir qual é o "planeta campeão" do mapa — aquele que mais se destaca por dignidade e conforto para guiar escolhas e temperamento.',
-        where: 'Painel lateral → aba "Resumo"',
-        summary:
-          'Elege o planeta de maior dignidade essencial e aplica critérios tradicionais quando dois ou mais empatam.',
+          'Serve para apontar o planeta mais forte por dignidade essencial do mapa (também usado como 5º pilar na Fórmula TWK de Temperamento).',
+        howToUse:
+          'Veja o cartão dourado "Planeta Mais Bem Dignificado" no Resumo e clique no planeta para destacá-lo na roda. Em caso de empate na dignidade essencial, o cartão mostra o detalhe do desempate.',
+        where: 'Painel lateral → Resumo e Dignidades',
         details: [
-          'Desempate: +1 se estiver em signo do mesmo elemento (confortável); −1 se estiver em temperamento oposto; −1 em casa maléfica (respeitando júbilo de Marte na Casa 6 e Saturno na Casa 12); −1 se estiver combusto.',
-          'Se o empate permanecer após os critérios, todos os planetas que disputam o posto são exibidos juntos.',
+          'Desempate: +1 signo do mesmo elemento (confortável); −1 temperamento oposto; −1 casa maléfica (respeitando júbilo de Marte na C6 e Saturno na C12); −1 combusto.',
+          'Se ainda houver empate, o TWK lista todos os planetas empatados na disputa.',
         ],
       },
       {
-        title: 'Cálculo Automático de Temperamentos (8 Fórmulas)',
+        title: 'Cálculo de Temperamentos (8 Fórmulas)',
         forBeginners:
-          'Serve para descobrir a constituição natural da pessoa segundo os 4 humores antigos: Colérico (Fogo, ativo/rápido), Sanguíneo (Ar, comunicativo/sociável), Melancólico (Terra, analítico/profundo) e Fleumático (Água, calmo/receptivo).',
-        where: 'Painel lateral → aba "Resumo" → card Temperamento',
-        summary:
-          'Mostra temperamento primário, secundário, porcentagens dos 4 humores e saldo líquido de Calor × Umidez, com opção de salvar sua fórmula favorita como padrão.',
+          'Serve para descobrir o humor predominante (Colérico, Sanguíneo, Melancólico ou Fleumático), o secundário e a porcentagem dos 4 humores — base do caráter e da saúde na tradição.',
+        howToUse:
+          'Clique em "Detalhes / Config ▾" no card Temperamento para trocar entre as 8 fórmulas (a escolha já fica salva como padrão da conta) ou clique em "⚙ Personalizar" para ajustar pesos e pilares.',
+        where: 'Painel lateral → Resumo → card Temperamento',
         details: [
-          'Fórmula TWK (±2 / ≤±1): 5 pilares (Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte). Variáveis principais valem ±2; secundárias (excluindo sextis) formam média limitada a ±1 por pilar; Mercúrio assume o elemento do signo em que está.',
-          'Fórmula TWK Equilibrada (±1 / ≤±1): mesmos 5 pilares, porém reduzindo as variáveis principais de ±2 para ±1 (ex.: ASC Virgem = −1 calor, −1 umidez).',
-          'Outras fórmulas clássicas: William Lilly (1647), Ptolomeu / Dorian Greenbaum (fases solares), John Frawley, Guido Bonatti / Ibn Ezra, Robert Zoller e Personalizada.',
+          'Fórmula TWK (±2 / ≤±1): 5 pilares (ASC, Regente, Fase Lunar, Estação do Sol, Planeta Mais Forte); secundárias (sem sextis) com média até ±1; Mercúrio pelo signo.',
+          'Fórmula TWK Equilibrada (±1 / ≤±1): mesma estrutura com principais reduzidas para ±1 (ex.: ASC Virgem = −1 calor, −1 umidez).',
+          'Outras fórmulas clássicas: William Lilly, Ptolomeu/Dorian Greenbaum, John Frawley, Guido Bonatti/Ibn Ezra, Robert Zoller e Personalizada.',
         ],
       },
     ],
   },
   {
-    id: 'elements',
-    label: 'Casas, Estrelas & Modernos',
-    icon: '★',
+    id: 'dignities_tab',
+    label: 'Aba Dignidades',
+    icon: '⚖',
     items: [
       {
-        title: 'Sistemas de Casas (Placidus, Regiomontanus e Outros)',
+        title: 'Dignidades Essenciais (+5, +4, +3, +2, +1, −5, −4)',
         forBeginners:
-          'Serve para dividir o céu nas 12 casas da vida conforme a escola usada: Placidus é o mais comum em mapas natais, Regiomontanus é o padrão clássico da Horária e Signos Inteiros é o método helenístico original.',
-        where: 'Seletor compacto no cabeçalho (Placidus | Regiomontanus | Outros)',
-        summary:
-          'Alterna instantaneamente entre Placidus, Regiomontanus, Signos Inteiros, Alcabitius, Porfírio e Campanus.',
+          'Serve para medir a qualidade intrínseca de cada planeta: um planeta bem dignificado age com nobreza e autonomia; um debilitado (Exílio/Queda) ou Peregrino precisa de ajuda externa.',
+        howToUse:
+          'Abra a aba "Dignidades" para ver a pontuação essencial e acidental de cada planeta, os regentes do grau (Domicílio, Termo e Face) e a tabela expansível de referência.',
+        where: 'Painel lateral → Dignidades',
         details: [
-          'A troca recalcula imediatamente cúspides, casas dos planetas, Partes Árabes e Almutens das casas.',
+          'Domicílio (+5): planeta "em casa". Exaltação (+4): "hóspede de honra". Triplicidade (+3): apoio do elemento. Termo (+2) e Face (+1): dignidades menores.',
+          'Exílio (−5) e Queda (−4): debilidades essenciais. Peregrino: sem nenhuma das 5 dignidades essenciais.',
         ],
       },
       {
-        title: 'Estrelas Fixas: Magnitude Visual, Orbe Proporcional e Estrela Predominante',
+        title: 'Júbilo Planetário, Hayz e Halb',
         forBeginners:
-          'Serve para identificar estrelas poderosas do céu real (como Sirius, Regulus, Spica, Algol ou Aldebaran) coladas a planetas ou ângulos do mapa, trazendo marcas especiais de destino, fama ou alertas.',
-        where: 'Aba superior "Estrelas" e painel lateral → aba "Estrelas"',
-        summary:
-          'Tabela editável (Nome, Id, Constelação, Posição, Magnitude aparente e Grau de Orbe) com importação/exportação em CSV e Excel (.xlsx).',
+          'Serve para identificar reforços acidentais preciosos: planetas que estão na casa onde se alegram (Júbilo) ou perfeitamente harmonizados com o dia/noite e o gênero do signo (Hayz/Halb).',
+        howToUse:
+          'Observe as etiquetas douradas "Júbilo", "Hayz" e "Halb" nos cartões da aba Dignidades.',
+        where: 'Painel lateral → Dignidades',
         details: [
-          'Orbe proporcional automático: Sirius (mais brilhante, mv −1,46) recebe orbe 2,50° e a estrela menos brilhante (padrão Terebellum, ω Sagittarii, mv +4,70) recebe 0,75°, escalando proporcionalmente todas as intermediárias.',
-          'Conjunção múltipla: quando um planeta toca 2 ou mais estrelas ao mesmo tempo, o TWK elege automaticamente a Estrela Predominante combinando exatidão da conjunção (50%), brilho visual (35%) e proximidade da eclíptica (15%).',
-          'Também calcula Parans (estrelas nascendo ou culminando no mesmo instante que um planeta na latitude local).',
+          'Júbilos clássicos: Mercúrio C1, Lua C3, Vênus C5, Marte C6, Sol C9, Júpiter C11 e Saturno C12.',
+          'Hayz: planeta na sua seita, no hemisfério correto (acima de dia / abaixo à noite) e em signo do seu gênero (masculino/feminino).',
+        ],
+      },
+      {
+        title: 'Cazimi, Combustão e Sob os Raios do Sol',
+        forBeginners:
+          'Serve para ver se um planeta está invisível/enfraquecido pelo brilho do Sol (Combusto ou Sob os Raios) ou extraordinariamente fortalecido no coração exato do Sol (Cazimi).',
+        howToUse:
+          'Confira as etiquetas laranja/amarela na aba Dignidades e a distância angular ao Sol ao clicar no planeta na roda.',
+        where: 'Painel lateral → Dignidades e inspetor da roda',
+        details: [
+          'Cazimi (≤ 0°17′ do Sol): "no trono do rei", altíssima força.',
+          'Combusto (0°17′ a 8°30′ do Sol): grande debilidade acidental (queimado pelo Sol).',
+          'Sob os Raios (8°30′ a 17° do Sol): enfraquecimento moderado.',
+        ],
+      },
+      {
+        title: 'Velocidade, Retrogradação (℞), Orientalidade, Fases Helíacas e OOB',
+        forBeginners:
+          'Serve para julgar se um planeta age com rapidez e firmeza (rápido e direto) ou se atrasa, volta atrás ou age fora do padrão (retrógrado, estacionário ou Fora dos Limites).',
+        howToUse:
+          'Leia a linha inferior de cada planeta na aba Dignidades (Vel, Lat, Decl e fase helíaca) e o símbolo vermelho ℞ na roda.',
+        where: 'Painel lateral → Dignidades e Roda do Mapa',
+        details: [
+          'Planetas superiores (♄, ♃, ♂) preferem ser Orientais ao Sol (nascem antes dele); inferiores (♀, ☿) preferem ser Ocidentais.',
+          'OOB (Fora dos Limites): declinação > 23°27′, indicando comportamento incomum ou fora da curva.',
+        ],
+      },
+      {
+        title: 'Via Combusta, Lua Fora de Curso e Assédio (Besieged)',
+        forBeginners:
+          'Serve como sinal de alerta clássico (especialmente em Horária e Elecional) de instabilidade, impasse ou falta de resultado prático.',
+        howToUse:
+          'Fique atento às etiquetas "Fora de Curso" na aba Dignidades e aos cartões de alerta amarelo no topo da aba Aspectos.',
+        where: 'Painel lateral → Dignidades e Aspectos',
+        details: [
+          'Via Combusta: 15° de Libra a 15° de Escorpião — área tradicional de turbulência para a Lua.',
+          'Lua Fora de Curso: a Lua não completa nenhum aspecto ptolomaico antes de sair do signo atual ("nada resultará do assunto").',
+          'Assédio: planeta preso entre Marte e Saturno sem ajuda de benéficos.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'aspects_tab',
+    label: 'Aspectos & Horária',
+    icon: '🔺',
+    items: [
+      {
+        title: 'Considerações Antes do Julgamento (Horária)',
+        forBeginners:
+          'Serve para checar, antes de responder a uma pergunta horária, se o mapa está claro e maduro para leitura ou se pede cautela (conforme William Lilly e Bonatti).',
+        howToUse:
+          'Abra a aba "Aspectos" e leia o bloco superior "Dinâmicas Horárias & Considerações Clássicas".',
+        where: 'Painel lateral → Aspectos (topo)',
+        details: [
+          'ASC < 3°: pergunta prematura. ASC > 27°: assunto já definido ou tarde demais.',
+          'Saturno na C1 ou C7: atrasos, receio do consulente ou risco de erro de leitura.',
+          'Hora Planetária igual ao Regente do ASC: mapa fortemente radical.',
+        ],
+      },
+      {
+        title: 'Translação de Luz e Coleta de Luz',
+        forBeginners:
+          'Serve para ver se uma terceira pessoa (ou mediador) vai conseguir unir dois significadores que NÃO fazem aspecto direto entre si — técnica clássica que muitas vezes vira um "não" em "sim" na Horária!',
+        howToUse:
+          'Verifique cartões verdes "Translação de Luz" ou "Coleta de Luz" no topo da aba Aspectos.',
+        where: 'Painel lateral → Aspectos',
+        details: [
+          'Translação de Luz: um planeta rápido (geralmente a Lua) separa-se do significador A e aplica logo em seguida ao significador B, levando a "luz" de um ao outro.',
+          'Coleta de Luz: dois significadores mais rápidos aplicam ambos a um planeta mais lento, que os reúne (ex.: juiz, padrinho ou instituição).',
+        ],
+      },
+      {
+        title: 'Proibição, Frustração e Refrenação',
+        forBeginners:
+          'Serve para descobrir se algo vai impedir ou atravessar um acontecimento que parecia prestes a dar certo.',
+        howToUse:
+          'Observe cartões de alerta "Proibição / Frustração" e "Refrenação" no topo da aba Aspectos.',
+        where: 'Painel lateral → Aspectos',
+        details: [
+          'Proibição / Frustração: o planeta A está aplicando ao planeta B, mas um planeta C se mete no caminho e completa um aspecto antes, atrapalhando ou mudando o desfecho.',
+          'Refrenação: o planeta que aplicava fica estacionário e retrocede antes de completar o aspecto — alguém desiste na hora H.',
+        ],
+      },
+      {
+        title: 'Aspectos Ptolomaicos, Recepção e Recepção Mútua',
+        forBeginners:
+          'Serve para ver quais planetas interagem entre si, se o evento está por acontecer (Aplicativo) ou já passou (Separativo) e se há boa vontade entre eles (Recepção).',
+        howToUse:
+          'Clique em qualquer aspecto na lista da aba "Aspectos" (ou diretamente na linha colorida no centro da roda) para destacá-lo e ver orbe e recepção.',
+        where: 'Painel lateral → Aspectos e centro da roda',
+        details: [
+          'Linhas contínuas na roda = aspecto Aplicativo; linhas tracejadas = Separativo.',
+          'Recepção Mútua (dois planetas um no signo/exaltação do outro): cria cooperação forte e salva até aspectos tensos.',
+        ],
+      },
+      {
+        title: 'Antíscia, Contra-Antíscia e Aversões',
+        forBeginners:
+          'Serve para enxergar conexões "ocultas" ou indiretas (Antíscia = pontos espelho de mesma duração de luz solar) e identificar planetas que simplesmente "não se enxergam" (Aversão).',
+        howToUse:
+          'Role até a parte inferior da aba "Aspectos" para conferir os pares em Antíscia/Contra-Antíscia (orbe de 1°30′) e a lista de Aversões (⊘).',
+        where: 'Painel lateral → Aspectos (parte inferior)',
+        details: [
+          'Antíscia espelha os signos pelo eixo Câncer/Capricórnio (ex.: 10° Gêmeos ↔ 20° Câncer) e funciona como uma conjunção oculta/discreta.',
+          'Contra-Antíscia espelha pelo eixo Áries/Libra e atua como oposição oculta.',
+          'Aversão: signos separados por 1 ou 5 casas (semiótica/inconjuntos) — falta de contato natural.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'stars_parts',
+    label: 'Estrelas & Partes',
+    icon: '★',
+    items: [
+      {
+        title: 'Estrelas Fixas, Magnitude Visual, Orbe Proporcional e Predominante',
+        forBeginners:
+          'Serve para verificar se alguma estrela real do céu (Sirius, Regulus, Spica, Algol, Aldebaran, etc.) está colada a um planeta ou ângulo, adicionando marcas especiais de brilho, fama, talento ou alerta.',
+        howToUse:
+          'Consulte as conjunções ativas na aba lateral "Estrelas" ou abra a aba superior "Estrelas" para editar, importar/exportar CSV/XLSX ou recalcular os orbes pela magnitude.',
+        where: 'Aba superior "Estrelas" e painel lateral → Estrelas',
+        details: [
+          'Orbe proporcional automático: Sirius (mv −1,46) tem 2,50° e a menos brilhante (padrão Terebellum, ω Sagittarii, mv +4,70) tem 0,75°.',
+          'Conjunção múltipla: quando 2+ estrelas tocam o mesmo ponto, o TWK elege a Estrela Predominante por exatidão (50%), brilho visual (35%) e proximidade da eclíptica (15%).',
+        ],
+      },
+      {
+        title: 'Parans (Estrelas × Planetas nos Ângulos Locais)',
+        forBeginners:
+          'Serve para encontrar estrelas fixas que nasciam, culminavam ou se punham no mesmo instante exato que um planeta no local do nascimento — técnica helenística muito valorizada por Bernadette Brady e autores antigos.',
+        howToUse:
+          'Abra a aba lateral "Estrelas" e role até a seção "Parans" para ver cada estrela e ângulo correspondente.',
+        where: 'Painel lateral → Estrelas (rodapé)',
+        details: [
+          'Diferente da conjunção zodiacal (por longitude), os Parans consideram a latitude real da estrela e a latitude geográfica da cidade do mapa.',
         ],
       },
       {
         title: 'Urano e Netuno como "Estrelas Fixas Moventes"',
         forBeginners:
-          'Serve para manter a limpeza da astrologia tradicional (7 planetas) sem ignorar impactos súbitos quando Urano ou Netuno estão exatamente colados (0°) ou opostos (180°) a um planeta clássico.',
-        where: 'Roda do Mapa e Configurações → Planetas Modernos',
-        summary:
-          'Por padrão, Urano e Netuno só aparecem no mapa quando formam conjunção ou oposição apertada a um planeta clássico.',
+          'Serve para manter o mapa limpo na tradição clássica (7 planetas) sem perder eventos súbitos quando Urano ou Netuno tocam exatamente (0° ou 180°) um planeta clássico.',
+        howToUse:
+          'Quando ativos, aparecem na borda externa da roda e no bloco azul da aba "Estrelas". Você pode ajustar a orbe ou o modo de exibição nas Configurações (⚙).',
+        where: 'Roda do Mapa, aba "Estrelas" e Configurações (⚙)',
         details: [
-          'Nas Configurações você pode ajustar a orbe, ocultá-los totalmente ou exibi-los sempre.',
+          'Se não houver conjunção ou oposição dentro da orbe configurada (padrão 2°), permanecem ocultos.',
         ],
       },
       {
-        title: 'Partes Árabes (Lotes), Antíscia, Sizígia e Horas Planetárias',
+        title: 'Partes Árabes (Lotes) e Fórmulas Personalizadas',
         forBeginners:
-          'Serve para aprofundar áreas específicas da vida: a Parte da Fortuna fala de corpo e prosperidade material; a Parte do Espírito de mente e vocação; e as Horas Planetárias mostram qual planeta rege cada hora do dia.',
-        where: 'Painel lateral → abas "Resumo", "Aspectos" e "Partes"',
-        summary:
-          'Calcula automaticamente os lotes clássicos, Antíscia/Contra-Antíscia, Aversões, Sizígia Pré-Natal, Mansão Lunar e as 24 Horas Planetárias desiguais.',
+          'Serve para investigar temas específicos com precisão cirúrgica (prosperidade material pela Parte da Fortuna, vocação/mente pelo Espírito, casamento, filhos, doença, etc.).',
+        howToUse:
+          'Abra a aba lateral "Partes" para ver signo, casa e regente de cada lote clássico. No final da aba, use "+ Nova Parte" para criar e salvar suas próprias fórmulas (A + B − C).',
+        where: 'Painel lateral → Partes',
         details: [
-          'Você pode criar e salvar suas próprias fórmulas de Partes Árabes personalizadas na aba "Partes".',
+          'Parte da Fortuna (⊗) e Parte do Espírito (⊕) aparecem marcadas na roda e invertem automaticamente a fórmula em mapas noturnos (configurável em ⚙).',
         ],
       },
     ],
   },
   {
-    id: 'returns',
-    label: 'Rev. Solar & Mundano',
-    icon: '☉',
-    items: [
-      {
-        title: 'Revolução Solar Automática (Aniversário + Profeção + Cronocrator)',
-        forBeginners:
-          'Serve para fazer a previsão do seu próximo ano de vida (de um aniversário ao outro), já apontando automaticamente qual área da vida (Casa Profectada) e qual planeta (Cronocrator) comandam aquele ano.',
-        where: 'Aba superior "Rev. Solar"',
-        summary:
-          'Calcula ao segundo o instante exato em que o Sol volta à posição natal, a idade completada, a casa profectada e o Senhor do Ano.',
-        details: [
-          'Permite trocar a cidade do aniversário, salvar o mapa da revolução na conta, abri-lo em nova aba ou sobrepô-lo em Bi-Roda ao mapa natal.',
-        ],
-      },
-      {
-        title: 'Mapa Mundano do Ano (Método de Guido Bonatti)',
-        forBeginners:
-          'Serve para estudar as tendências políticas, econômicas e climáticas de um país durante o ano inteiro usando o mapa do início do ano astrológico (0° de Áries) na capital.',
-        where: 'Aba superior "Mundana"',
-        summary:
-          'Calcula o ingresso exato do Sol em 0°00′00″ de Áries na capital escolhida e aplica a regra de validade de Bonatti pela modalidade do Ascendente.',
-        details: [
-          'ASC Fixo: mapa vale pelos 12 meses; ASC Mutável: gera também o ingresso de Libra (6+6 meses); ASC Cardinal: gera os 4 ingressos sazonais (trimestrais).',
-          'Identifica automaticamente o Senhor do Ano e a Lunação Pré-Ingresso.',
-        ],
-      },
-    ],
-  },
-  {
-    id: 'forecasting',
-    label: 'Previsão & Retificação',
+    id: 'forecasts_all',
+    label: 'Previsões (9 Técnicas)',
     icon: '⏳',
     items: [
       {
-        title: 'Profeções, Firdaria, Liberação Zodiacal e Linha do Tempo',
+        title: '1. Profecções (Anuais e Mensais)',
         forBeginners:
-          'Serve para enxergar os grandes "capítulos da vida" — quais planetas estão ativados em cada idade e quais anos trazem viradas importantes (picos de carreira, mudanças, crises ou oportunidades).',
-        where: 'Painel lateral → aba "Previsões" e aba superior "Linha do Tempo"',
-        summary:
-          'Reúne os principais Senhores do Tempo (Time Lords) da tradição helenística e medieval em listas detalhadas e numa Linha do Tempo integrada.',
+          'Serve para saber qual área da vida (casa) e qual planeta ("Senhor do Ano" / Cronocrator) estão no comando de um ano específico da sua vida — é a técnica de previsão tradicional mais fácil e eficaz para começar!',
+        howToUse:
+          'Em Previsões → "Profecções", veja a linha destacada da sua idade atual (ou clique em qualquer idade) para conferir a Casa Profectada, o Senhor do Ano, os planetas ativados e o desdobramento mês a mês.',
+        where: 'Painel lateral → Previsões → Profecções',
         details: [
-          'Profeções Anuais e Mensais (ativa 1 casa por ano de idade).',
-          'Firdaria nos métodos de Bonatti e Abu Ma\'shar (períodos planetários de 7 a 13 anos com subperíodos).',
-          'Liberação Zodiacal (L1–L4) a partir da Fortuna ou Espírito, destacando Picos Angulares e Loosing of the Bond (viradas de ciclo).',
+          'Começa na Casa 1 aos 0 anos e avança 1 casa a cada aniversário (12 anos volta à Casa 1, 24, 36, 48...).',
+          'Sempre combine o Senhor do Ano da Profecção com o mapa da Revolução Solar daquele mesmo ano.',
         ],
       },
       {
-        title: 'Direções Primárias, Circunambulações, Almuten Figuris e Hyleg',
+        title: '2. Firdaria (Bonatti / Al-Biruni e Abu Ma\'shar)',
         forBeginners:
-          'Serve para previsões de alta precisão temporal usadas pelos mestres antigos (marcando anos exatos de eventos marcantes) e para descobrir o planeta guardião geral da natividade (Almuten Figuris).',
-        where: 'Painel lateral → aba "Previsões" e "Resumo"',
-        summary:
-          'Direções Primárias (Regiomontanus, Placidus, Campanus, Zodiacal; chaves Naibod, Ptolomeu, Cardan e Arco Solar), Circunambulações pelos Termos, Almuten Figuris (Ibn Ezra) e Hyleg/Alcochoden.',
+          'Serve para enxergar os grandes ciclos de 7 a 13 anos da vida (como "estações" biográficas), divididos em subperíodos menores para localizar fases de trabalho, estudo, relacionamento ou testes.',
+        howToUse:
+          'Em Previsões → "Firdaria", clique no período maior correspondente à sua idade para expandir os 7 subperíodos internos com datas exatas. Você pode escolher a ordem noturna (Bonatti ou Abu Ma\'shar) em Configurações (⚙).',
+        where: 'Painel lateral → Previsões → Firdaria',
         details: [
-          'A aba "Previsões" organiza todas essas técnicas por idade e data exata.',
+          'Mapas diurnos começam pelo Sol (10 anos); mapas noturnos começam pela Lua (9 anos).',
+          'Inclui também os períodos dos Nodos Lunares (Cabeça do Dragão 3 anos, Cauda 2 anos).',
         ],
       },
       {
-        title: 'Buscador Elecional e Retificação de Horário Natal',
+        title: '3. Liberação Zodiacal (Lib. Zodiacal — L1 a L4)',
         forBeginners:
-          'Serve tanto para achar a melhor data/hora para um projeto futuro (Eleições) quanto para corrigir minutos imprecisos na certidão de nascimento (Retificação).',
-        where: 'Aba superior "Eleições", painel "Previsões" e barra inferior',
-        summary:
-          'Varre períodos procurando janelas com Lua forte e bons ângulos, e oferece ferramentas clássicas de retificação (Animodar e Trutina Hermetis) + ajuste minuto a minuto.',
+          'Serve para mapear grandes capítulos de carreira/ações (pela Parte do Espírito) ou saúde/fortuna material (pela Parte da Fortuna), destacando os "Picos" de maior atividade e as viradas súbitas de rumo.',
+        howToUse:
+          'Em Previsões → "Lib. Zodiacal", escolha Fortuna ou Espírito, clique em um período Nível 1 (L1) para abrir o Nível 2 (L2), e continue clicando até o Nível 3 e 4 para ver meses e dias.',
+        where: 'Painel lateral → Previsões → Lib. Zodiacal',
         details: [
-          'Filtros elecionais: evitar Lua fora de curso, combustão e Via Combusta; priorizar Lua crescente, regente do ASC dignificado e benéficos nos ângulos.',
+          'Picos (Peak): signos angulares (1º, 4º, 7º ou 10º) a partir da Fortuna — períodos de alta intensidade e acontecimentos marcantes.',
+          'LB (Loosing of the Bond): salto para o signo oposto dentro de um ciclo longo — sinal clássico de mudança radical de direção na vida.',
+        ],
+      },
+      {
+        title: '4. Direções Primárias (Dir. Primárias)',
+        forBeginners:
+          'Serve para previsões de precisão histórica (muito usada por Ptolomeu, Placidus e Lilly): move o céu pela rotação da Terra logo após o nascimento (~4 minutos = 1 ano de vida) para marcar idades exatas de grandes eventos.',
+        howToUse:
+          'Em Previsões → "Dir. Primárias", escolha o método (Regiomontanus, Placidus, Campanus ou Zodiacal) e a chave temporal (Naibod, Ptolomeu, Cardan ou Arco Solar) e filtre os encontros por idade.',
+        where: 'Painel lateral → Previsões → Dir. Primárias',
+        details: [
+          'Diretas: o promissor avança até o significador (ASC, MC, Sol, Lua). Conversas: movimento no sentido inverso.',
+          'Exige hora de nascimento bem precisa (erro de 4 minutos altera as datas em ~1 ano!).',
+        ],
+      },
+      {
+        title: '5. Termos / Circunambulações (Termos — Divisor)',
+        forBeginners:
+          'Serve para saber qual planeta governa o "cenário de fundo" de cada fase de vários anos conforme o Ascendente (ou Sol/Lua) caminha pelos Termos/Limites zodiacais por direção primária.',
+        howToUse:
+          'Em Previsões → "Termos (Divisor)", escolha o significador (geralmente Ascendente) e veja qual planeta é o "Divisor" (Senhor do Termo atual) e quais planetas "Participantes" projetam aspectos durante aquele período.',
+        where: 'Painel lateral → Previsões → Termos (Divisor)',
+        details: [
+          'Quando o Divisor muda para um planeta mais dignificado (ou benéfico), o tom geral da fase de vida melhora sensivelmente.',
+        ],
+      },
+      {
+        title: '6. Revoluções (Solar e Lunar)',
+        forBeginners:
+          'Serve para levantar rapidamente o mapa do ano (Revolução Solar) ou do mês lunar (Revolução Lunar) a partir do mapa natal, vendo os temas imediatos do período.',
+        howToUse:
+          'Em Previsões → "Revoluções", digite o ano desejado e clique em "Calcular Rev. Solar" ou "Calcular Rev. Lunar" para abrir em nova aba ou sobrepor em Bi-Roda. Para a análise completa com idade e Cronocrator, use também a aba superior "Rev. Solar".',
+        where: 'Painel lateral → Previsões → Revoluções (e aba superior "Rev. Solar")',
+        details: [
+          'A Revolução Solar vale de aniversário a aniversário; a Revolução Lunar vale por ~27,3 dias (retorno exato da Lua ao grau natal).',
+        ],
+      },
+      {
+        title: '7. Almuten Figuris, Hyleg e Alcochoden (Almuten/Hyleg)',
+        forBeginners:
+          'Serve para descobrir o "planeta guardião" geral da natividade (Almuten Figuris de Ibn Ezra — liga-se à vocação profunda e caráter) e os significadores tradicionais de vitalidade (Hyleg e Alcochoden).',
+        howToUse:
+          'Em Previsões → "Almuten/Hyleg", confira a tabela de pontuação nos 5 lugares hylegiacos (Sol, Lua, ASC, Fortuna e Sizígia) + Dia/Hora Planetária, e leia a determinação automática do Hyleg e do Alcochoden.',
+        where: 'Painel lateral → Previsões → Almuten/Hyleg',
+        details: [
+          'Almuten Figuris (Ibn Ezra): soma dignidades essenciais nos 5 pontos vitais + bônus de regência do dia e da hora.',
+          'Hyleg (Apheta): ponto doador de vitalidade; Alcochoden: planeta com maior dignidade no grau do Hyleg que o aspecta.',
+        ],
+      },
+      {
+        title: '8. Decênios (Decennials)',
+        forBeginners:
+          'Serve como mais um Senhor do Tempo helenístico (usado por Firmicus Maternus e Hephaistio): divide a vida em grandes blocos de 10 anos e 9 meses (129 meses) subdivididos entre os 7 planetas.',
+        howToUse:
+          'Em Previsões → "Decênios", localize o bloco correspondente à idade atual e clique para ver os subperíodos planetários internos com as datas exatas.',
+        where: 'Painel lateral → Previsões → Decênios',
+        details: [
+          'Começa pelo luminar da seita (Sol de dia, Lua de noite) ou planeta seguinte em ordem zodiacal.',
+        ],
+      },
+      {
+        title: '9. Retificação (Minuto a Minuto, Animodar e Trutina de Hermes)',
+        forBeginners:
+          'Serve para corrigir horários de nascimento incertos ou arredondados (ex.: "nasci por volta das 14h"), testando minuto a minuto o Ascendente e conferindo duas técnicas clássicas de verificação.',
+        howToUse:
+          'Em Previsões → "Retificação", use os botões de −15m até +15m (ou ±10s) para mover a hora ao vivo e clique em "Salvar Hora" quando encontrar o encaixe ideal. Confira abaixo o Δ do Animodar e a nota da Trutina de Hermes.',
+        where: 'Painel lateral → Previsões → Retificação (e barra inferior / arraste de AC/MC)',
+        details: [
+          'Animodar (Ptolomeu): compara o grau do Almuten da Sizígia Pré-Natal com o grau do ASC ou MC (quanto menor o Δ, mais próximo do critério clássico).',
+          'Trutina de Hermes: relaciona o signo/grau da Lua natal com o Ascendente da concepção (época pré-natal).',
         ],
       },
     ],
   },
   {
-    id: 'offline',
-    label: 'Offline, Atlas & Perfis',
-    icon: '🌍',
+    id: 'compare_med_more',
+    label: 'Comparar, Medicina & Mais',
+    icon: '🧭',
     items: [
       {
-        title: '100% Offline, GPS Automático e Atlas de 29.295 Cidades',
+        title: 'Comparação de 2 a 4 Mapas (Noivos, Amigos & Sociedades — Lilly)',
         forBeginners:
-          'Serve para usar o programa em qualquer lugar mesmo sem internet, digitando qualquer cidade do Brasil (todos os 5.571 municípios) ou do mundo sem precisar procurar latitude, longitude ou fuso na mão.',
-        where: 'Automático ao abrir, botão "Meu Local" e formulário de Novo/Editar Mapa',
-        summary:
-          'Efemérides Suíças (WASM) e banco mundial de cidades embutidos localmente, com busca online complementar quando conectado.',
+          'Serve para sobrepor dois ou mais mapas na mesma roda e ver à direita a compatibilidade entre noivos, consonância entre amigos, sociedades ou o efeito de um trânsito sobre o mapa natal.',
+        howToUse:
+          'Clique em "Comparar" acima do mapa (ou na aba lateral "Comparar"), clique em "+ Sobrepor Mapa" para adicionar mapas salvos, abas abertas ou do Acervo Histórico, e escolha Noivos, Amizade, Sociedade ou Geral.',
+        where: 'Botão "Comparar" e aba lateral "Comparar"',
         details: [
-          'Ao abrir o app, gera automaticamente o primeiro mapa com a hora e localização GPS do dispositivo.',
-          'Fuso horário histórico/local detectado automaticamente pelas coordenadas.',
+          'Avalia Luminares (Ptolomeu IV.5/IV.7), Regentes C1/C7 (Lilly), Vênus × Marte, Parte da Fortuna, Recepções Mútuas, Temperamentos e Sobreposição de Casas.',
+          'Com 3 ou 4 mapas sobrepostos, exibe a Matriz Multi-Mapas para comparar qualquer par.',
         ],
       },
       {
-        title: 'Comparação de 2 a 4 Mapas (Noivos, Amigos e Sociedades — Lilly & Ptolomeu)',
+        title: 'Astrologia Medicinal: Humores, Casas 1/6/12/7/10 e Melotesia',
         forBeginners:
-          'Serve para sobrepor dois ou mais mapas na mesma roda e descobrir, à direita, a compatibilidade entre noivos, a consonância entre amigos, sociedades ou o impacto de um trânsito/evento histórico sobre o seu mapa.',
-        where: 'Botão "Comparar" sobre o mapa e aba lateral "Comparar"',
-        summary:
-          'Sobrepõe até 4 mapas simultâneos (rodas A, B, C e D) e gera à direita a análise tradicional completa baseada em William Lilly, Ptolomeu (Tetrabiblos IV.5 e IV.7), Doroteu e Guido Bonatti.',
-        details: [
-          'Avalia simpatia dos Luminares (Sol × Lua), Ascendentes e Regentes das Casas 1 e 7, Vênus × Marte, Parte da Fortuna, recepções mútuas inter-mapas, compatibilidade humoral e sobreposição de casas.',
-          'Permite escolher o contexto (Noivos, Amizade, Sociedade ou Geral) e ver a Matriz Multi-Mapas quando 3 ou 4 mapas estão sobrepostos.',
-        ],
-      },
-      {
-        title: 'Astrologia Medicinal Tradicional (Galeno, Lilly & Culpeper)',
-        forBeginners:
-          'Serve para estudar a constituição física/humoral do mapa, quais partes do corpo pedem mais cuidado (Homem Zodiacal), dias críticos de recuperação (Decúbito) e o aviso clássico de Ptolomeu para cirurgias eletivas.',
+          'Serve para estudar a constituição física do mapa (4 humores), quais regiões do corpo pedem mais cuidado (Homem Zodiacal) e os princípios tradicionais de dieta/rotina de Galeno e Culpeper.',
+        howToUse:
+          'Abra a aba superior "Medicina" e navegue entre "Constituição & Casas Clínicas" e "Homem Zodiacal (Melotesia & Órgãos)".',
         where: 'Aba superior "Medicina"',
-        summary:
-          'Integra diagnóstico humoral galênico (Contraria contrariis), avaliação das Casas 1, 6, 12, 7 e 10, Parte da Doença, Melotesia (12 signos e 7 planetas), Aforismo 20 de Ptolomeu e Dias Críticos Lunares calculados nas Efemérides Suíças.',
         details: [
-          'Calcula automaticamente as datas exatas dos marcos de 45°, 90°, 135°, 180°, 225°, 270°, 315° e 360° da Lua a partir de qualquer mapa de Decúbito.',
-          'Recurso de estudo histórico e tradicional (não substitui atendimento médico).',
+          'Avalia vitalidade (Casa 1/Lua), doenças agudas e duração pela modalidade (Casa 6), crônicos (Casa 12), médico (C7), remédio (C10) e Parte da Doença.',
+          'Estudo histórico e simbólico — não substitui diagnóstico ou tratamento médico.',
         ],
       },
       {
-        title: 'Acervo Histórico (Personalidades Famosas & Grandes Eventos)',
+        title: 'Astrologia Medicinal: Decúbito, Dias Críticos e Cirurgias (Ptolomeu #20)',
         forBeginners:
-          'Serve para aprender astrologia tradicional na prática estudando mapas reais e famosos (William Lilly, Galileu, Newton, Mozart, Einstein, Dom Pedro II, Ayrton Senna, Independência do Brasil, Apollo 11, etc.) — ou comparando-os com qualquer outro mapa.',
-        where: 'Botão "Acervo" no cabeçalho ou dentro da aba "Comparar"',
-        summary:
-          'Banco offline de personalidades históricas e grandes eventos com classificação Rodden (AA/A/B) e suporte a calendário Juliano e Gregoriano.',
+          'Serve para acompanhar a evolução simbólica de uma doença aguda (Decúbito: dias de virada/crise em 7, 14 e 21 dias) e ver qual região do corpo a tradição evita operar conforme o signo atual da Lua.',
+        howToUse:
+          'Em "Medicina", clique em "+ Novo Decúbito (Agora)" para o momento do adoecimento e abra a sub-aba "Decúbito & Dias Críticos" (45° a 360° da Lua) ou "Cirurgias Eletivas (Ptolomeu #20)".',
+        where: 'Aba superior "Medicina" → Decúbito / Cirurgias Eletivas',
         details: [
-          'Abra qualquer mapa histórico em nova aba, sobreponha-o para comparação em 1 clique ou salve-o na memória da sua conta.',
+          'Cada Dia Crítico pode ser aberto em nova aba ou sobreposto em Bi-Roda ao mapa original em 1 clique.',
         ],
       },
       {
-        title: 'Perfis Pessoais, Memória de Mapas, Nuvem e Compartilhamento',
+        title: 'Revolução Solar (Tela Dedicada) e Mapa Mundano (Bonatti)',
         forBeginners:
-          'Serve para guardar os mapas de clientes, amigos e familiares organizados na sua conta e enviar um mapa para outro astrólogo abrir em 1 clique.',
-        where: 'Botão de Perfil no cabeçalho e botão "Compartilhar"',
-        summary:
-          'Funciona 100% offline no aparelho e também sincroniza na nuvem (Supabase) se você criar/entrar na sua conta online.',
+          'Serve para gerar automaticamente o mapa do aniversário (já com idade, casa profectada e Cronocrator) ou o mapa do ano de qualquer país pelo método de Guido Bonatti.',
+        howToUse:
+          'Use as abas superiores "Rev. Solar" (escolha o ano e a cidade) e "Mundana" (escolha a capital/cidade e o ano para o ingresso exato em 0°00′00″ de Áries).',
+        where: 'Abas superiores "Rev. Solar" e "Mundana"',
         details: [
-          'Compartilhe por @handle (nuvem), código portátil TWK1:... ou arquivo .twk-chart.json.',
-          'Exporte qualquer mapa em SVG, PNG de alta resolução ou PDF (ícone de impressora).',
+          'No método de Bonatti: ASC Fixo vale pelos 12 meses; Mutável exige também Libra (6+6m); Cardinal exige os 4 ingressos sazonais.',
+        ],
+      },
+      {
+        title: 'Linha do Tempo Integrada, Eclipses e Buscador Elecional',
+        forBeginners:
+          'Serve para ver todos os seus ciclos de previsão juntos ano a ano (Linha do Tempo + Eclipses) ou deixar o programa varrer datas futuras para encontrar o melhor horário para iniciar algo (Eleições).',
+        howToUse:
+          'Abra "Linha do Tempo" para cruzar Profecções, Firdaria, Liberação Zodiacal e Eclipses; abra "Eleições", marque os filtros desejados (Lua crescente, fora da Via Combusta, benéficos nos ângulos) e clique em buscar.',
+        where: 'Abas superiores "Linha do Tempo" e "Eleições"',
+        details: [
+          'Cada janela elecional encontrada abre diretamente no mapa principal em 1 clique.',
+        ],
+      },
+      {
+        title: 'Acervo Histórico, Atlas Offline (29.295 Cidades), Nuvem & Compartilhamento',
+        forBeginners:
+          'Serve para estudar mapas famosos (Lilly, Newton, Einstein, Mozart, Dom Pedro II, Senna, Independência do Brasil, etc.), localizar qualquer cidade sem internet e trocar mapas com outros astrólogos.',
+        howToUse:
+          'Clique em "Acervo" no cabeçalho para abrir ou comparar personalidades e eventos; use o botão de Perfil para salvar/sincronizar na nuvem (Supabase) e "Compartilhar" para enviar por @handle, código TWK1: ou arquivo JSON.',
+        where: 'Botões "Acervo", Perfil e "Compartilhar" no cabeçalho',
+        details: [
+          '100% offline com Efemérides Suíças embutidas e todos os 5.571 municípios brasileiros + 23.724 cidades mundiais.',
         ],
       },
     ],
@@ -399,7 +591,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
           (item) =>
             item.title.toLowerCase().includes(q) ||
             item.forBeginners.toLowerCase().includes(q) ||
-            item.summary.toLowerCase().includes(q) ||
+            item.howToUse.toLowerCase().includes(q) ||
             item.where.toLowerCase().includes(q) ||
             item.details.some((d) => d.toLowerCase().includes(q))
         );
@@ -420,7 +612,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="twk-card rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[var(--twk-gold)]/35">
+      <div className="twk-card rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl border border-[var(--twk-gold)]/35">
         {/* Header */}
         <div className="px-5 py-3.5 border-b border-[var(--twk-border)] flex items-center justify-between gap-3 shrink-0 bg-[var(--twk-surface)]">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -429,10 +621,10 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
             </div>
             <div className="min-w-0">
               <h2 className="font-semibold text-base text-[var(--twk-gold)] truncate">
-                Guia Completo — Para que Serve Cada Recurso do TWK
+                Guia Completo — Todas as Técnicas do TWK (Para que Serve & Como Usar)
               </h2>
               <p className="text-[11px] text-[var(--twk-text-muted)]">
-                Explicações passo a passo para iniciantes e referência completa ({totalFeatures} tópicos)
+                Manual completo para iniciantes e praticantes ({totalFeatures} técnicas individuais explicadas passo a passo)
               </p>
             </div>
           </div>
@@ -453,7 +645,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar dúvida ou funcionalidade (ex.: iniciante, para que serve, Ctrl, temperamento, magnitude, Terebellum, Bonatti...)"
+              placeholder="Buscar qualquer técnica menor ou termo (ex.: Firdaria, Divisor, Decênios, Hayz, Cazimi, Translação, Antíscia, Animodar, Decúbito, Parans...)"
               className="w-full pl-9 pr-8 py-1.5 rounded-lg bg-[var(--twk-surface)] border border-[var(--twk-border)] focus:border-[var(--twk-gold)] outline-none text-xs"
             />
             {query && (
@@ -476,7 +668,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
                   : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
               }`}
             >
-              Todas as categorias
+              Todas ({totalFeatures})
             </button>
             {GUIDE_SECTIONS.map((sec) => (
               <button
@@ -498,7 +690,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
           {filteredSections.length === 0 ? (
             <div className="text-center py-12 text-xs text-[var(--twk-text-muted)]">
-              Nenhum tópico encontrado para “{query}”.
+              Nenhuma técnica encontrada para “{query}”.
             </div>
           ) : (
             filteredSections.map((sec) => (
@@ -506,6 +698,9 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--twk-gold)] flex items-center gap-1.5 border-b border-[var(--twk-border-subtle)] pb-1">
                   <span>{sec.icon}</span>
                   <span>{sec.label}</span>
+                  <span className="text-[10px] font-normal text-[var(--twk-text-muted)]">
+                    ({sec.items.length})
+                  </span>
                 </h3>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -523,15 +718,18 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
                         </div>
                       </div>
 
-                      {/* Beginner-friendly "Para que serve" box */}
+                      {/* Para que serve */}
                       <div className="rounded-lg bg-[var(--twk-gold-soft)]/60 border border-[var(--twk-gold)]/25 px-2.5 py-1.5 text-[11px] leading-relaxed">
                         <span className="font-semibold text-[var(--twk-gold)]">Para que serve: </span>
                         <span className="text-[var(--twk-text)]">{item.forBeginners}</span>
                       </div>
 
-                      <p className="text-[11px] text-[var(--twk-text)]/85 leading-relaxed">
-                        {item.summary}
-                      </p>
+                      {/* Como usar */}
+                      <div className="rounded-lg bg-sky-500/10 border border-sky-500/25 px-2.5 py-1.5 text-[11px] leading-relaxed">
+                        <span className="font-semibold text-sky-300">Como usar: </span>
+                        <span className="text-[var(--twk-text)]/95">{item.howToUse}</span>
+                      </div>
+
                       <ul className="space-y-1 text-[11px] text-[var(--twk-text-muted)] list-disc pl-4">
                         {item.details.map((d, idx) => (
                           <li key={idx} className="leading-relaxed">
@@ -549,7 +747,7 @@ export const HelpGuideModal: React.FC<HelpGuideModalProps> = ({ onClose }) => {
 
         {/* Footer */}
         <div className="px-5 py-2.5 border-t border-[var(--twk-border)] bg-[var(--twk-surface)] flex items-center justify-between text-[11px] text-[var(--twk-text-muted)] shrink-0">
-          <span>Dica: pressione Esc para fechar este guia a qualquer momento.</span>
+          <span>Dica: use a barra de busca acima para achar instantaneamente qualquer técnica ou termo clássico.</span>
           <button
             onClick={onClose}
             className="px-3 py-1 rounded-md bg-[var(--twk-gold)] text-[#0b0e14] font-semibold text-xs cursor-pointer"
