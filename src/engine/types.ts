@@ -52,6 +52,7 @@ export type TemperamentMethodId =
   | 'frawley_applied'
   | 'bonatti_medieval'
   | 'zoller_medieval'
+  | 'consensus_median'
   | 'custom';
 
 export interface TemperamentConfig {
@@ -466,6 +467,28 @@ export interface TemperamentReport {
     sanguine: number;
     melancholic: number;
     phlegmatic: number;
+  };
+  consensus?: {
+    methodsEvaluated: Array<{
+      methodId: TemperamentMethodId;
+      shortLabel: string;
+      primary: TemperamentKind;
+      primaryNamePt: string;
+      calorTotal: number;
+      umidezTotal: number;
+      calorNorm: number;
+      umidezNorm: number;
+      calorStatus: 'accepted' | 'outlier' | 'neutral';
+      umidezStatus: 'accepted' | 'outlier' | 'neutral';
+    }>;
+    calorMajoritySign: 1 | -1 | 0;
+    umidezMajoritySign: 1 | -1 | 0;
+    calorAcceptedCount: number;
+    calorExcludedCount: number;
+    umidezAcceptedCount: number;
+    umidezExcludedCount: number;
+    calorMedian: number;
+    umidezMedian: number;
   };
   totals: {
     hot: number;

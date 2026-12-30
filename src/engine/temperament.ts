@@ -72,6 +72,12 @@ export const TEMPERAMENT_METHODS: Array<{
     description: 'Peso 2 para Ascendente, Regente, Fase Lunar e Almuten Figuris; peso 1 para signos, Casa 1, Estação e aspectos à Lua.',
   },
   {
+    id: 'consensus_median',
+    label: 'Consenso / Mediana (Exclui Métodos Contrários à Maioria)',
+    shortLabel: 'Mediana (Maioria)',
+    description: 'Compara todos os 7 métodos tradicionais, exclui em cada eixo (Calor / Umidez) os métodos contrários à maioria e tira a mediana dos aceitos.',
+  },
+  {
     id: 'custom',
     label: 'Fórmula Personalizada (Seus Pesos)',
     shortLabel: 'Personalizada',
@@ -148,7 +154,7 @@ function twkPlanetToHumor(
  * - Oriental (rising before Sun) adds moisture/warmth to Saturn/Jupiter/Mars;
  * - Occidental (setting after Sun) adds dryness/coldness to superior planets and moisture to inferior planets.
  */
-function planetPhaseModifiedHumor(
+export function planetPhaseModifiedHumor(
   pid: ClassicalPlanetId,
   oriental: boolean
 ): SignedHumor {
@@ -361,6 +367,211 @@ function classifyFromBalance(
   return { primary, customName, isAxisTie, meta: TEMPERAMENT_META[primary] };
 }
 
+function medianValue(nums: number[]): number {
+  if (nums.length === 0) return 0;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+export const CORE_TEMPERAMENT_METHOD_IDS: readonly TemperamentMethodId[] = [
+  'twk_weighted',
+  'twk_equal',
+  'lilly_classic',
+  'greenbaum_ptolemy',
+  'frawley_applied',
+  'bonatti_medieval',
+  'zoller_medieval',
+];
+
+function computeConsensusTemperament(
+  chart: CalculatedChart,
+  cfg: TemperamentConfig
+): TemperamentReport {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const runs = CORE_TEMPERAMENT_METHOD_IDS.map((mId) => {
+    const rep = computeTemperament(chart, { ...cfg, method: mId });
+    const tSum = rep.totals.hot + rep.totals.cold;
+    const mSum = rep.totals.moist + rep.totals.dry;
+    const calorNorm = tSum > 0 ? rep.calorTotal / tSum : 0;
+    const umidezNorm = mSum > 0 ? rep.umidezTotal / mSum : 0;
+    const shortLabel = TEMPERAMENT_METHODS.find((m) => m.id === mId)?.shortLabel ?? mId;
+    return { mId, shortLabel, rep, calorNorm, umidezNorm };
+  });
+
+  const calorPos = runs.filter((r) => r.calorNorm > 1e-6).length;
+  const calorNeg = runs.filter((r) => r.calorNorm < -1e-6).length;
+  const calorMajoritySign: 1 | -1 | 0 = calorPos > calorNeg ? 1 : calorNeg > calorPos ? -1 : 0;
+
+  const umidezPos = runs.filter((r) => r.umidezNorm > 1e-6).length;
+  const umidezNeg = runs.filter((r) => r.umidezNorm < -1e-6).length;
+  const umidezMajoritySign: 1 | -1 | 0 = umidezPos > umidezNeg ? 1 : umidezNeg > umidezPos ? -1 : 0;
+
+  const methodsEvaluated = runs.map((r) => {
+    const calorStatus: 'accepted' | 'outlier' | 'neutral' =
+      Math.abs(r.calorNorm) <= 1e-6
+        ? 'neutral'
+        : calorMajoritySign === 0 || Math.sign(r.calorNorm) === calorMajoritySign
+          ? 'accepted'
+          : 'outlier';
+    const umidezStatus: 'accepted' | 'outlier' | 'neutral' =
+      Math.abs(r.umidezNorm) <= 1e-6
+        ? 'neutral'
+        : umidezMajoritySign === 0 || Math.sign(r.umidezNorm) === umidezMajoritySign
+          ? 'accepted'
+          : 'outlier';
+    return {
+      methodId: r.mId,
+      shortLabel: r.shortLabel,
+      primary: r.rep.primary,
+      primaryNamePt: r.rep.namePt,
+      calorTotal: r.rep.calorTotal,
+      umidezTotal: r.rep.umidezTotal,
+      calorNorm: round2(r.calorNorm),
+      umidezNorm: round2(r.umidezNorm),
+      calorStatus,
+      umidezStatus,
+    };
+  });
+
+  const acceptedCalorVals = runs
+    .filter((_, idx) => methodsEvaluated[idx].calorStatus === 'accepted')
+    .map((r) => r.calorNorm);
+  const acceptedUmidezVals = runs
+    .filter((_, idx) => methodsEvaluated[idx].umidezStatus === 'accepted')
+    .map((r) => r.umidezNorm);
+
+  const calorMedianNorm = medianValue(acceptedCalorVals);
+  const umidezMedianNorm = medianValue(acceptedUmidezVals);
+
+  // Scale normalized median (-1..+1) onto readable (-4..+4) units
+  const calorTotal = round2(calorMedianNorm * 4);
+  const umidezTotal = round2(umidezMedianNorm * 4);
+
+  const pHot = Math.max(0, Math.min(1, (1 + calorMedianNorm) / 2));
+  const pCold = 1 - pHot;
+  const pMoist = Math.max(0, Math.min(1, (1 + umidezMedianNorm) / 2));
+  const pDry = 1 - pMoist;
+
+  const exactScores: Record<FourTemperamentKey, number> = {
+    choleric: pHot * pDry * 100,
+    sanguine: pHot * pMoist * 100,
+    melancholic: pCold * pDry * 100,
+    phlegmatic: pCold * pMoist * 100,
+  };
+
+  const humorWeights: Record<FourTemperamentKey, number> = {
+    choleric: runs.filter((r) => r.rep.primary === 'choleric').length,
+    sanguine: runs.filter((r) => r.rep.primary === 'sanguine').length,
+    melancholic: runs.filter((r) => r.rep.primary === 'melancholic').length,
+    phlegmatic: runs.filter((r) => r.rep.primary === 'phlegmatic').length,
+  };
+
+  const { primary, customName, isAxisTie, meta } = classifyFromBalance(
+    calorTotal,
+    umidezTotal,
+    humorWeights
+  );
+
+  const fourKeys: readonly FourTemperamentKey[] = ['choleric', 'sanguine', 'melancholic', 'phlegmatic'];
+  const percentages: Record<FourTemperamentKey, number> = {
+    choleric: 25,
+    sanguine: 25,
+    melancholic: 25,
+    phlegmatic: 25,
+  };
+  const rawPcts = fourKeys.map((key) => ({
+    key,
+    exact: exactScores[key],
+    floor: Math.floor(exactScores[key]),
+    rem: exactScores[key] - Math.floor(exactScores[key]),
+  }));
+  const remSum = 100 - rawPcts.reduce((s, x) => s + x.floor, 0);
+  const byRem = [...rawPcts].sort((a, b) => b.rem - a.rem || b.exact - a.exact);
+  for (let i = 0; i < remSum; i++) byRem[i % byRem.length].floor += 1;
+  for (const item of rawPcts) percentages[item.key] = item.floor;
+
+  let secondary: TemperamentKind | null = null;
+  let secondaryNamePt: string | null = null;
+  if (primary !== 'balanced' && !isAxisTie) {
+    const others = fourKeys
+      .filter((k) => k !== primary && exactScores[k] > 1e-9)
+      .sort((a, b) => exactScores[b] - exactScores[a] || humorWeights[b] - humorWeights[a]);
+    if (others.length > 0) {
+      secondary = others[0];
+      secondaryNamePt = TEMPERAMENT_META[others[0]].namePt;
+    }
+  }
+
+  const calorAcceptedCount = methodsEvaluated.filter((m) => m.calorStatus === 'accepted').length;
+  const calorExcludedCount = methodsEvaluated.filter((m) => m.calorStatus === 'outlier').length;
+  const umidezAcceptedCount = methodsEvaluated.filter((m) => m.umidezStatus === 'accepted').length;
+  const umidezExcludedCount = methodsEvaluated.filter((m) => m.umidezStatus === 'outlier').length;
+
+  const pillars: TemperamentPillarSummary[] = [
+    {
+      id: 'consensus',
+      title: `Consenso dos 7 Métodos (Calor: ${calorAcceptedCount}✓/${calorExcludedCount}✕ · Umidez: ${umidezAcceptedCount}✓/${umidezExcludedCount}✕)`,
+      calor: calorTotal,
+      umidez: umidezTotal,
+      factors: methodsEvaluated.map((m) => {
+        const c = round2(m.calorNorm * 4);
+        const u = round2(m.umidezNorm * 4);
+        return {
+          pillar: 'Consenso',
+          source: m.shortLabel,
+          detail: `${m.primaryNamePt} [C:${m.calorStatus === 'outlier' ? 'excl.' : '✓'} U:${m.umidezStatus === 'outlier' ? 'excl.' : '✓'}]`,
+          calor: c,
+          umidez: u,
+          hot: c > 0 ? c : 0,
+          cold: c < 0 ? -c : 0,
+          moist: u > 0 ? u : 0,
+          dry: u < 0 ? -u : 0,
+          weight: 1,
+          isMajor: m.calorStatus === 'accepted' && m.umidezStatus === 'accepted',
+        };
+      }),
+    },
+  ];
+
+  return {
+    method: 'consensus_median',
+    primary,
+    secondary,
+    namePt: customName ?? meta.namePt,
+    secondaryNamePt,
+    elementPt: meta.elementPt,
+    humorPt: meta.humorPt,
+    color: meta.color,
+    description: meta.description,
+    calorTotal,
+    umidezTotal,
+    percentages,
+    humorWeights,
+    totals: {
+      hot: round2(pHot * 4),
+      cold: round2(pCold * 4),
+      moist: round2(pMoist * 4),
+      dry: round2(pDry * 4),
+    },
+    thermalBalance: calorTotal,
+    moistureBalance: umidezTotal,
+    pillars,
+    factors: pillars[0].factors,
+    consensus: {
+      methodsEvaluated,
+      calorMajoritySign,
+      umidezMajoritySign,
+      calorAcceptedCount,
+      calorExcludedCount,
+      umidezAcceptedCount,
+      umidezExcludedCount,
+      calorMedian: round2(calorMedianNorm * 4),
+      umidezMedian: round2(umidezMedianNorm * 4),
+    },
+  };
+}
+
 export function computeTemperament(
   chart: CalculatedChart,
   configOverride?: TemperamentConfig
@@ -370,6 +581,10 @@ export function computeTemperament(
     ...(chart.settings.temperamentConfig ?? {}),
     ...(configOverride ?? {}),
   };
+
+  if (cfg.method === 'consensus_median') {
+    return computeConsensusTemperament(chart, cfg);
+  }
 
   const method = cfg.method;
   const sun = chart.planets.find((p) => p.id === 'sun')!;

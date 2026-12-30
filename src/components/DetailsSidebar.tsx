@@ -20,6 +20,7 @@ import {
 } from '../engine/primaryDirections';
 import { computeLunarReturn, computeSolarReturn } from '../engine/returnsAndMundane';
 import { TEMPERAMENT_METHODS } from '../engine/temperament';
+import { PhysiognomyProfileCard } from './PhysiognomyProfileCard';
 import {
   computeAnnualProfections,
   computeDecennials,
@@ -800,6 +801,37 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                 )}
 
                 {/* Pillar-by-Pillar Signed Calor & Umidez Table */}
+                {chart.temperament.consensus && (
+                  <div className="rounded bg-[var(--twk-gold-soft)] border border-[var(--twk-gold)]/35 p-2 text-[10px] space-y-1">
+                    <div className="font-semibold text-[var(--twk-gold)]">
+                      Mediana da Maioria — Métodos Aceitos vs. Excluídos
+                    </div>
+                    <div className="text-[var(--twk-text-muted)]">
+                      Calor: <strong>{chart.temperament.consensus.calorAcceptedCount}</strong> aceito(s) /{' '}
+                      <strong>{chart.temperament.consensus.calorExcludedCount}</strong> excluído(s) · Umidez:{' '}
+                      <strong>{chart.temperament.consensus.umidezAcceptedCount}</strong> aceito(s) /{' '}
+                      <strong>{chart.temperament.consensus.umidezExcludedCount}</strong> excluído(s)
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {chart.temperament.consensus.methodsEvaluated.map((m) => {
+                        const isOut = m.calorStatus === 'outlier' || m.umidezStatus === 'outlier';
+                        return (
+                          <span
+                            key={m.methodId}
+                            className={`px-1.5 py-0.5 rounded font-mono-deg text-[9.5px] ${
+                              isOut
+                                ? 'bg-rose-500/15 text-rose-300 line-through'
+                                : 'bg-emerald-500/15 text-emerald-300'
+                            }`}
+                          >
+                            {m.shortLabel}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-1.5">
                   {chart.temperament.pillars.map((pillar) => (
                     <div key={pillar.id} className="rounded bg-[var(--twk-surface)] p-2 border border-[var(--twk-border-subtle)]">
@@ -870,6 +902,9 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                 </div>
               </div>
             </details>
+
+            {/* Traditional Physiognomy Facial Profile (Testa · Maxilar · Queixo) */}
+            <PhysiognomyProfileCard chart={chart} />
 
             {/* Strongest Dignified Planet Card (with Traditional Tie-Breaker Rules) */}
             {chart.strongestPlanetReport.winners.length > 0 && (
