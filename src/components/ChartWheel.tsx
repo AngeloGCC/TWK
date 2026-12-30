@@ -399,17 +399,17 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             starSubtle: '#7b8aa8',
           }
         : {
-            bg: '#fdfcf9',
-            ringBg: '#f2ede2',
-            termBg: '#e9e2d2',
-            innerBg: '#ffffff',
-            line: '#aba085',
-            lineSubtle: '#cfc7b4',
-            axis: '#996a12',
-            text: '#141821',
-            muted: '#4d5566',
-            starGold: '#a8700e',
-            starSubtle: '#7e8594',
+            bg: '#ede7da',
+            ringBg: '#e1d9c7',
+            termBg: '#d8cfbb',
+            innerBg: '#e8e1d2',
+            line: '#9d9179',
+            lineSubtle: '#bfb49c',
+            axis: '#875c10',
+            text: '#27221b',
+            muted: '#574f42',
+            starGold: '#8c5d0c',
+            starSubtle: '#736a5a',
           },
     [theme]
   );

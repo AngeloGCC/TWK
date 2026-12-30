@@ -15,12 +15,12 @@ interface SquareChartProps {
  * House 1 sits at the left middle triangle; houses advance counter-clockwise around the square.
  */
 export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSelect, theme }) => {
-  const stroke = theme === 'dark' ? '#2d3a55' : '#b8ad94';
-  const gold = theme === 'dark' ? '#d4a853' : '#9c6e18';
-  const bg = theme === 'dark' ? '#0e131d' : '#fdfcf9';
-  const centerBg = theme === 'dark' ? '#131926' : '#f5f1e7';
-  const textCol = theme === 'dark' ? '#e6ecf7' : '#1b202b';
-  const muted = theme === 'dark' ? '#8592ad' : '#616a7d';
+  const stroke = theme === 'dark' ? '#2d3a55' : '#a89c84';
+  const gold = theme === 'dark' ? '#d4a853' : '#875c10';
+  const bg = theme === 'dark' ? '#0e131d' : '#ede7da';
+  const centerBg = theme === 'dark' ? '#131926' : '#e2dac8';
+  const textCol = theme === 'dark' ? '#e6ecf7' : '#27221b';
+  const muted = theme === 'dark' ? '#8592ad' : '#574f42';
 
   // Coordinates of the 12 triangular houses in a 600x600 square
   // Inner square: (150,150) to (450,450)
