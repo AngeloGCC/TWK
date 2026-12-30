@@ -379,6 +379,15 @@ export default function App() {
     setSelection(null);
   }, []);
 
+  /** Creates a frozen snapshot tab for the exact current instant WITHOUT stopping Ao Vivo or switching away. */
+  const snapshotCurrentToNewTab = useCallback((snapshotInput: ChartInput) => {
+    const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    setTabs((prev) => [
+      ...prev,
+      { id, title: snapshotInput.name, kind: 'chart', chartInput: snapshotInput },
+    ]);
+  }, []);
+
   const updateActiveTabInput = useCallback(
     (updated: ChartInput) => {
       if (activeTabId === initialLiveTabIdRef.current) {
@@ -1252,6 +1261,7 @@ export default function App() {
               chart={primaryChart}
               onChangeTime={updateActiveTabInput}
               onSaveTime={handleSaveActiveChartTime}
+              onSnapshotToNewTab={snapshotCurrentToNewTab}
               pauseSignal={timePauseSignal}
             />
           </>

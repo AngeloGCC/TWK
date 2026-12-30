@@ -7,6 +7,7 @@ interface TimeScrubberProps {
   chart?: CalculatedChart | null;
   onChangeTime: (updated: ChartInput) => void;
   onSaveTime?: () => Promise<void>;
+  onSnapshotToNewTab?: (snapshot: ChartInput) => void;
   pauseSignal?: number;
 }
 
@@ -149,6 +150,7 @@ export const TimeScrubber: React.FC<TimeScrubberProps> = ({
   chart,
   onChangeTime,
   onSaveTime,
+  onSnapshotToNewTab,
   pauseSignal = 0,
 }) => {
   const [unit, setUnit] = useState<StepUnit>('min1');
@@ -156,6 +158,7 @@ export const TimeScrubber: React.FC<TimeScrubberProps> = ({
   const [playDirection, setPlayDirection] = useState<-1 | 0 | 1>(0);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
   const [savedFlash, setSavedFlash] = useState(false);
+  const [snapshotFlash, setSnapshotFlash] = useState(false);
 
   const inputRef = useRef(input);
   const onChangeTimeRef = useRef(onChangeTime);
@@ -254,6 +257,23 @@ export const TimeScrubber: React.FC<TimeScrubberProps> = ({
     setTimeout(() => setSavedFlash(false), 2000);
   };
 
+  const handleSnapshot = () => {
+    if (!onSnapshotToNewTab) return;
+    const p2 = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${p2(input.hour)}:${p2(input.minute)}:${p2(input.second)}`;
+    const dateStr = `${p2(input.day)}/${p2(input.month)}/${input.year}`;
+    const baseName = input.name.replace(/^Captura\s+\d{2}:\d{2}:\d{2}\s+—\s+/, '');
+    const snapshot: ChartInput = {
+      ...input,
+      id: undefined,
+      name: `Captura ${stamp} — ${baseName}`,
+      notes: `${input.notes ? input.notes + '\n' : ''}[Instante capturado em ${dateStr} às ${stamp}]`,
+    };
+    onSnapshotToNewTab(snapshot);
+    setSnapshotFlash(true);
+    setTimeout(() => setSnapshotFlash(false), 1800);
+  };
+
   const moon = chart?.planets.find((p) => p.id === 'moon');
   const isAnimating = liveMode || playDirection !== 0;
 
@@ -277,6 +297,20 @@ export const TimeScrubber: React.FC<TimeScrubberProps> = ({
           />
           <span>{liveMode ? 'Ao Vivo (1s)' : 'Ao Vivo'}</span>
         </button>
+
+        {onSnapshotToNewTab && (
+          <button
+            onClick={handleSnapshot}
+            className={`px-2 py-1 rounded border cursor-pointer font-medium text-[11px] transition-colors ${
+              snapshotFlash
+                ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                : 'bg-[var(--twk-gold-soft)] border-[var(--twk-gold)]/50 text-[var(--twk-gold)] hover:bg-[var(--twk-gold)] hover:text-[#0b0e14]'
+            }`}
+            title="Salva o instante exato atual em uma nova aba sem interromper o modo Ao Vivo / animação"
+          >
+            {snapshotFlash ? '✓ Aba Criada!' : '📸 Capturar Aba'}
+          </button>
+        )}
 
         <span className="mx-0.5 text-[var(--twk-border)]">|</span>
 
