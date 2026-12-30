@@ -20,18 +20,24 @@ import {
   getSupabaseConfig,
   isSupabaseEnvProvided,
   saveSupabaseRuntimeConfig,
+  searchCloudProfiles,
   signInCloud,
   signOutCloud,
   signUpCloud,
   syncLocalAccountWithCloud,
+  updateCloudProfile,
   type CloudUserSummary,
+  type PublicProfileSummary,
 } from '../storage/supabaseSync';
+
+export type AccountModalSection = 'charts' | 'shared' | 'directory' | 'accounts' | 'backup';
 
 interface AccountModalProps {
   activeAccount: AccountProfile;
   accounts: AccountProfile[];
   savedCharts: SavedChartRecord[];
   incomingShares: SharedChartRecord[];
+  initialSection?: AccountModalSection;
   onClose: () => void;
   onSwitchAccount: (account: AccountProfile) => Promise<void>;
   onCreateAccount: (name: string, email: string, password: string, handle?: string, bio?: string) => Promise<void>;
@@ -40,6 +46,7 @@ interface AccountModalProps {
   onOpenChartInput: (input: ChartInput) => void;
   onOpenAsBiWheel: (input: ChartInput, label: string) => void;
   onShareChart: (input: ChartInput) => void;
+  onShareToHandle?: (handle: string) => void;
   onOpenReceiveShare: () => void;
   onDeleteChart: (chartId: string) => Promise<void>;
   onReloadAccountData: () => Promise<void>;
@@ -52,6 +59,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   accounts,
   savedCharts,
   incomingShares,
+  initialSection = 'charts',
   onClose,
   onSwitchAccount,
   onCreateAccount,
@@ -60,13 +68,23 @@ export const AccountModal: React.FC<AccountModalProps> = ({
   onOpenChartInput,
   onOpenAsBiWheel,
   onShareChart,
+  onShareToHandle,
   onOpenReceiveShare,
   onDeleteChart,
   onReloadAccountData,
 }) => {
-  const [section, setSection] = useState<'charts' | 'shared' | 'accounts' | 'backup'>('charts');
+  const [section, setSection] = useState<AccountModalSection>(initialSection);
   const [chartSearch, setChartSearch] = useState('');
   const [catFilter, setCatFilter] = useState<string>('all');
+
+  // Profile directory search state
+  const [dirQuery, setDirQuery] = useState('');
+  const [dirScope, setDirScope] = useState<'all' | 'cloud' | 'local'>('all');
+  const [dirCloudProfiles, setDirCloudProfiles] = useState<PublicProfileSummary[]>([]);
+  const [dirStatus, setDirStatus] = useState<'idle' | 'loading' | 'ok' | 'not_configured' | 'not_authenticated' | 'error'>('idle');
+  const [dirError, setDirError] = useState<string | null>(null);
+  const [dirRefreshTick, setDirRefreshTick] = useState(0);
+  const [copiedHandle, setCopiedHandle] = useState<string | null>(null);
 
   // Edit active profile
   const [editName, setEditName] = useState(activeAccount.name);
@@ -111,6 +129,41 @@ export const AccountModal: React.FC<AccountModalProps> = ({
       .then((u) => setCloudUser(u))
       .catch(() => setCloudUser(null));
   }, [sbConfigured]);
+
+  // Search cloud profiles whenever user views the directory tab or changes query
+  useEffect(() => {
+    if (section !== 'directory') return;
+    let cancelled = false;
+    setDirStatus('loading');
+    setDirError(null);
+    const timer = window.setTimeout(() => {
+      searchCloudProfiles(dirQuery)
+        .then((res) => {
+          if (cancelled) return;
+          setDirStatus(res.status);
+          setDirCloudProfiles(res.profiles);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setDirStatus('error');
+          setDirError(e instanceof Error ? e.message : String(e));
+        });
+    }, dirQuery.trim() ? 220 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [section, dirQuery, cloudUser, sbConfigured, dirRefreshTick]);
+
+  const handleCopyHandle = async (handle: string) => {
+    try {
+      await navigator.clipboard.writeText(handle);
+      setCopiedHandle(handle);
+      window.setTimeout(() => setCopiedHandle((cur) => (cur === handle ? null : cur)), 1800);
+    } catch {
+      setMsg(`Handle: ${handle}`);
+    }
+  };
 
   const handleSaveSupabaseConfig = (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,15 +266,47 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErr(null);
+    setMsg(null);
+    const nextName = editName.trim() || activeAccount.name;
+    const nextHandle = editHandle.trim();
+    const nextBio = editBio.trim();
+    const nextSchool = editSchool.trim();
     await updateAccountProfile(activeAccount.id, {
-      name: editName.trim() || activeAccount.name,
-      handle: editHandle.trim(),
-      bio: editBio.trim(),
-      favoriteSchool: editSchool.trim(),
+      name: nextName,
+      handle: nextHandle,
+      bio: nextBio,
+      favoriteSchool: nextSchool,
       avatarColor: editColor,
     });
+    if (cloudUser) {
+      try {
+        await updateCloudProfile({
+          name: nextName,
+          handle: nextHandle,
+          bio: nextBio,
+          favoriteSchool: nextSchool,
+          avatarColor: editColor,
+        });
+        setCloudUser((prev) =>
+          prev
+            ? {
+                ...prev,
+                name: nextName,
+                handle: (nextHandle.startsWith('@') ? nextHandle : `@${nextHandle}`).toLowerCase(),
+              }
+            : prev
+        );
+        setMsg('Perfil atualizado localmente e no diretório online (Supabase).');
+      } catch (error) {
+        setErr(error instanceof Error ? error.message : String(error));
+        await onReloadAccountData();
+        return;
+      }
+    } else {
+      setMsg('Perfil atualizado.');
+    }
     await onReloadAccountData();
-    setMsg('Perfil atualizado.');
   };
 
   const handleCreate = async (e: React.FormEvent) => {
@@ -313,12 +398,13 @@ export const AccountModal: React.FC<AccountModalProps> = ({
           {[
             ['charts', `Memória de Mapas (${savedCharts.length})`],
             ['shared', `Compartilhados (${incomingShares.length}${unreadCount > 0 ? ` · ${unreadCount} novo` : ''})`],
-            ['accounts', `Perfis (${accounts.length})`],
+            ['directory', 'Buscar Perfis'],
+            ['accounts', `Meus Perfis (${accounts.length})`],
             ['backup', 'Backup & Sync'],
           ].map(([id, lbl]) => (
             <button
               key={id}
-              onClick={() => setSection(id as 'charts' | 'shared' | 'accounts' | 'backup')}
+              onClick={() => setSection(id as AccountModalSection)}
               className={`px-3 py-1.5 rounded-t border-b-2 text-xs font-medium cursor-pointer whitespace-nowrap ${
                 section === id
                   ? 'border-[var(--twk-gold)] text-[var(--twk-gold)] bg-[var(--twk-surface-2)]'
@@ -521,6 +607,266 @@ export const AccountModal: React.FC<AccountModalProps> = ({
               )}
             </div>
           )}
+
+          {/* SECTION 2.5: SEARCH PROFILES DIRECTORY */}
+          {section === 'directory' && (() => {
+            const qNorm = dirQuery.trim().toLowerCase().replace(/^@+/, '');
+            const localProfiles: PublicProfileSummary[] = accounts.map((acc) => ({
+              id: acc.id,
+              name: acc.name,
+              handle: acc.handle || '@astrologo',
+              bio: acc.bio || '',
+              avatarColor: acc.avatarColor || '#d4a853',
+              favoriteSchool: acc.favoriteSchool || '',
+              createdAt: acc.createdAt,
+              source: 'local',
+            }));
+
+            const cloudHandles = new Set(dirCloudProfiles.map((p) => p.handle.toLowerCase()));
+            const cloudIds = new Set(dirCloudProfiles.map((p) => p.id));
+
+            const matchesQuery = (p: PublicProfileSummary) => {
+              if (!qNorm) return true;
+              return (
+                p.handle.toLowerCase().includes(qNorm) ||
+                p.name.toLowerCase().includes(qNorm) ||
+                p.favoriteSchool.toLowerCase().includes(qNorm) ||
+                p.bio.toLowerCase().includes(qNorm)
+              );
+            };
+
+            const filteredLocal = localProfiles.filter(matchesQuery);
+            const mergedList: Array<PublicProfileSummary & { alsoLocal?: boolean; localAccount?: AccountProfile }> = [];
+
+            if (dirScope === 'all' || dirScope === 'cloud') {
+              for (const cp of dirCloudProfiles) {
+                const matchLocal = accounts.find(
+                  (a) => a.cloudUserId === cp.id || a.handle?.toLowerCase() === cp.handle.toLowerCase()
+                );
+                mergedList.push({ ...cp, alsoLocal: Boolean(matchLocal), localAccount: matchLocal });
+              }
+            }
+
+            if (dirScope === 'all' || dirScope === 'local') {
+              for (const lp of filteredLocal) {
+                const localAcc = accounts.find((a) => a.id === lp.id);
+                const alreadyInCloud =
+                  dirScope === 'all' &&
+                  ((localAcc?.cloudUserId && cloudIds.has(localAcc.cloudUserId)) ||
+                    cloudHandles.has(lp.handle.toLowerCase()));
+                if (!alreadyInCloud) {
+                  mergedList.push({ ...lp, localAccount: localAcc });
+                }
+              }
+            }
+
+            return (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-52">
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Buscar por @handle, nome ou escola (ex: @angelo, Lilly)..."
+                      value={dirQuery}
+                      onChange={(e) => setDirQuery(e.target.value)}
+                      className="w-full pl-3 pr-7 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)]"
+                    />
+                    {dirQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setDirQuery('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] cursor-pointer"
+                        title="Limpar busca"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDirRefreshTick((v) => v + 1)}
+                    className="px-2.5 py-1.5 rounded border border-[var(--twk-border)] bg-[var(--twk-surface-2)] hover:border-[var(--twk-gold)] cursor-pointer"
+                    title="Atualizar lista de perfis"
+                  >
+                    Atualizar
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        ['all', 'Todos'],
+                        ['cloud', `Online (${dirCloudProfiles.length})`],
+                        ['local', `Neste Dispositivo (${filteredLocal.length})`],
+                      ] as Array<['all' | 'cloud' | 'local', string]>
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setDirScope(id)}
+                        className={`px-2.5 py-1 rounded text-[11px] cursor-pointer ${
+                          dirScope === id
+                            ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
+                            : 'bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-[var(--twk-text-muted)]">
+                    {dirStatus === 'loading'
+                      ? 'Buscando contas online...'
+                      : `${mergedList.length} perfil(is) encontrado(s)`}
+                  </div>
+                </div>
+
+                {/* Cloud Auth Status Banner */}
+                {dirStatus === 'not_authenticated' && (
+                  <div className="p-2.5 rounded-lg bg-sky-500/12 border border-sky-500/35 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-sky-300">
+                      Entre na sua conta Supabase para listar e pesquisar todos os perfis e <code>@handles</code> criados online no TWK.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSection('backup')}
+                      className="px-2.5 py-1 rounded bg-sky-500 text-[#0b0e14] font-semibold cursor-pointer"
+                    >
+                      Entrar no Supabase
+                    </button>
+                  </div>
+                )}
+
+                {dirStatus === 'not_configured' && (
+                  <div className="p-2.5 rounded-lg bg-amber-500/12 border border-amber-500/35 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-amber-300">
+                      Modo offline local: configure o Supabase para buscar contas criadas por outros usuários na nuvem.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSection('backup')}
+                      className="px-2.5 py-1 rounded border border-amber-500/50 text-amber-300 font-semibold cursor-pointer"
+                    >
+                      Configurar Supabase
+                    </button>
+                  </div>
+                )}
+
+                {dirStatus === 'error' && dirError && (
+                  <div className="p-2 rounded bg-rose-500/15 border border-rose-500/35 text-rose-300 text-[11px]">
+                    {dirError}
+                  </div>
+                )}
+
+                {mergedList.length === 0 ? (
+                  <div className="twk-panel rounded-lg p-6 text-center text-[var(--twk-text-muted)]">
+                    {dirStatus === 'loading'
+                      ? 'Carregando diretório de perfis...'
+                      : dirQuery.trim()
+                        ? `Nenhum perfil encontrado para "${dirQuery.trim()}".`
+                        : 'Nenhum perfil cadastrado ainda.'}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {mergedList.map((profile) => {
+                      const isSelf =
+                        (profile.source === 'cloud' && cloudUser?.userId === profile.id) ||
+                        (profile.source === 'local' && profile.id === activeAccount.id) ||
+                        profile.localAccount?.id === activeAccount.id;
+                      const formattedDate = profile.createdAt
+                        ? new Date(profile.createdAt).toLocaleDateString('pt-BR')
+                        : '';
+                      return (
+                        <div
+                          key={`${profile.source}-${profile.id}`}
+                          className={`twk-panel rounded-lg p-3 flex flex-wrap items-center justify-between gap-3 ${
+                            isSelf ? 'border-[var(--twk-gold)]/55' : ''
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div
+                              className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[#0b0e14] text-xs shrink-0 mt-0.5"
+                              style={{ backgroundColor: profile.avatarColor || '#d4a853' }}
+                            >
+                              {initials(profile.name)}
+                            </div>
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-[var(--twk-text)]">{profile.name}</span>
+                                <span className="font-mono-deg text-[11px] font-medium text-[var(--twk-gold)]">
+                                  {profile.handle}
+                                </span>
+                                {isSelf && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] text-[10px]">
+                                    Você
+                                  </span>
+                                )}
+                                {profile.source === 'cloud' ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[10px]">
+                                    {profile.alsoLocal ? 'Online + Local' : 'Online'}
+                                  </span>
+                                ) : (
+                                  <span className="px-1.5 py-0.5 rounded bg-[var(--twk-surface-3)] text-[var(--twk-text-muted)] text-[10px]">
+                                    Local
+                                  </span>
+                                )}
+                              </div>
+                              {profile.bio && (
+                                <div className="text-[11px] text-[var(--twk-text)]/85 truncate">
+                                  {profile.bio}
+                                </div>
+                              )}
+                              <div className="text-[10.5px] text-[var(--twk-text-muted)] flex flex-wrap gap-x-2">
+                                {profile.favoriteSchool && <span>Escola: {profile.favoriteSchool}</span>}
+                                {formattedDate && <span>· Membro desde {formattedDate}</span>}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyHandle(profile.handle)}
+                              className="px-2 py-1 rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-[var(--twk-gold)] text-[11px] cursor-pointer font-mono-deg"
+                              title="Copiar @handle"
+                            >
+                              {copiedHandle === profile.handle ? 'Copiado!' : 'Copiar @'}
+                            </button>
+
+                            {!isSelf && profile.source === 'cloud' && onShareToHandle && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onClose();
+                                  onShareToHandle(profile.handle);
+                                }}
+                                className="px-2.5 py-1 rounded bg-sky-500 text-[#0b0e14] font-semibold text-[11px] cursor-pointer hover:opacity-90"
+                                title={`Enviar o mapa aberto para ${profile.handle}`}
+                              >
+                                Enviar Mapa
+                              </button>
+                            )}
+
+                            {profile.localAccount && profile.localAccount.id !== activeAccount.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleSelectAccount(profile.localAccount!)}
+                                className="px-2.5 py-1 rounded bg-[var(--twk-surface-3)] hover:bg-[var(--twk-gold)] hover:text-[#0b0e14] text-[11px] cursor-pointer"
+                              >
+                                Entrar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* SECTION 3: PROFILES & ACCOUNTS */}
           {section === 'accounts' && (

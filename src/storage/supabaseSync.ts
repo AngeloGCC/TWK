@@ -36,6 +36,22 @@ export interface CloudUserSummary {
   handle: string;
 }
 
+export interface PublicProfileSummary {
+  id: string;
+  name: string;
+  handle: string;
+  bio: string;
+  avatarColor: string;
+  favoriteSchool: string;
+  createdAt: string;
+  source: 'cloud' | 'local';
+}
+
+export interface ProfileSearchResult {
+  status: 'ok' | 'not_configured' | 'not_authenticated';
+  profiles: PublicProfileSummary[];
+}
+
 export interface CloudSyncResult {
   chartsPushed: number;
   chartsPulled: number;
@@ -432,4 +448,101 @@ export async function sendChartToCloudHandle(
 
   if (insErr) throw new Error(`Erro ao enviar mapa: ${insErr.message}`);
   return { recipientName: target.name, recipientHandle: target.handle };
+}
+
+function sanitizePostgrestQuery(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^@+/, '')
+    .replace(/[,()*\\]/g, ' ')
+    .replace(/[%_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Searches public user profiles registered on Supabase (by @handle, name, or favorite school).
+ * Passing an empty query returns the most recently created profiles so users can browse handles.
+ */
+export async function searchCloudProfiles(
+  query = '',
+  limit = 100
+): Promise<ProfileSearchResult> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { status: 'not_configured', profiles: [] };
+  }
+
+  const session = await getCloudSession();
+  if (!session) {
+    return { status: 'not_authenticated', profiles: [] };
+  }
+
+  const cleaned = sanitizePostgrestQuery(query);
+  let req = client
+    .from('profiles')
+    .select('id, name, handle, bio, avatar_color, favorite_school, created_at')
+    .order('created_at', { ascending: false })
+    .limit(limit);
+
+  if (cleaned) {
+    req = req.or(
+      `handle.ilike.%${cleaned}%,name.ilike.%${cleaned}%,favorite_school.ilike.%${cleaned}%`
+    );
+  }
+
+  const { data, error } = await req;
+  if (error) throw new Error(`Erro ao buscar perfis: ${error.message}`);
+
+  const profiles: PublicProfileSummary[] = (data ?? []).map((row) => ({
+    id: row.id as string,
+    name: (row.name as string) || 'Astrólogo',
+    handle: (row.handle as string) || '@astrologo',
+    bio: (row.bio as string) || '',
+    avatarColor: (row.avatar_color as string) || '#d4a853',
+    favoriteSchool: (row.favorite_school as string) || '',
+    createdAt: (row.created_at as string) || '',
+    source: 'cloud',
+  }));
+
+  return { status: 'ok', profiles };
+}
+
+/**
+ * Updates the currently signed-in user's public profile fields on Supabase.
+ */
+export async function updateCloudProfile(patch: {
+  name: string;
+  handle: string;
+  bio?: string;
+  avatarColor?: string;
+  favoriteSchool?: string;
+}): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+
+  const session = await getCloudSession();
+  if (!session) return;
+
+  const rawHandle = patch.handle.trim() || makeHandle(patch.name);
+  const cleanHandle = (rawHandle.startsWith('@') ? rawHandle : `@${rawHandle}`).toLowerCase();
+
+  const { error } = await client
+    .from('profiles')
+    .upsert({
+      id: session.userId,
+      name: patch.name.trim() || 'Astrólogo',
+      handle: cleanHandle,
+      bio: patch.bio?.trim() ?? '',
+      avatar_color: patch.avatarColor || '#d4a853',
+      favorite_school: patch.favoriteSchool?.trim() || 'Bonatti / Lilly / Frawley',
+      updated_at: new Date().toISOString(),
+    });
+
+  if (error) {
+    if (error.code === '23505') {
+      throw new Error(`O handle "${cleanHandle}" já está em uso por outro perfil.`);
+    }
+    throw new Error(`Erro ao atualizar perfil online: ${error.message}`);
+  }
 }

@@ -21,6 +21,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Users,
   X,
 } from 'lucide-react';
 import { loadFullOfflineAtlas } from './data/cities';
@@ -31,7 +32,7 @@ import {
   requestDeviceLocation,
   type DeviceLocation,
 } from './data/geolocation';
-import { AccountModal } from './components/AccountModal';
+import { AccountModal, type AccountModalSection } from './components/AccountModal';
 import { ChartFormModal } from './components/ChartFormModal';
 import { ChartWheel, type WheelSelection } from './components/ChartWheel';
 import { DetailsSidebar, type SidebarTab } from './components/DetailsSidebar';
@@ -147,6 +148,7 @@ export default function App() {
   const [showNewChartModal, setShowNewChartModal] = useState(false);
   const [showEditChartModal, setShowEditChartModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
+  const [accountModalSection, setAccountModalSection] = useState<AccountModalSection>('charts');
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showHistoricalModal, setShowHistoricalModal] = useState(false);
@@ -158,6 +160,7 @@ export default function App() {
     open: boolean;
     mode: 'send' | 'receive';
     input?: ChartInput;
+    recipientHandle?: string;
   }>({ open: false, mode: 'send' });
 
   // Sync HTML theme class
@@ -621,6 +624,20 @@ export default function App() {
           <div className="my-2 border-t border-[var(--twk-border-subtle)]" />
 
           <button
+            onClick={() => {
+              setAccountModalSection('directory');
+              setShowAccountModal(true);
+            }}
+            title="Buscar Perfis e @handles cadastrados"
+            className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              !navRailExpanded ? 'justify-center px-0' : ''
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            {navRailExpanded && <span className="truncate">Buscar Perfis</span>}
+          </button>
+
+          <button
             onClick={() => setShowHistoricalModal(true)}
             title="Acervo Histórico (Personalidades & Eventos)"
             className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
@@ -840,7 +857,10 @@ export default function App() {
 
           {/* Saved Charts / Profile button with incoming shares badge */}
           <button
-            onClick={() => setShowAccountModal(true)}
+            onClick={() => {
+              setAccountModalSection('charts');
+              setShowAccountModal(true);
+            }}
             className="relative px-2.5 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] hover:border-[var(--twk-gold)] text-xs flex items-center gap-1.5 cursor-pointer"
             title="Perfil Pessoal, Memória de Mapas e Compartilhamento"
           >
@@ -854,6 +874,20 @@ export default function App() {
           </button>
 
           {/* Mobile-only Historical & Guide buttons (desktop has them in left rail) */}
+          <button
+            onClick={() => {
+              setAccountModalSection('directory');
+              setShowAccountModal(true);
+            }}
+            title="Buscar Perfis e @handles cadastrados"
+            className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              !navRailExpanded ? 'justify-center px-0' : ''
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            {navRailExpanded && <span className="truncate">Buscar Perfis</span>}
+          </button>
+
           <button
             onClick={() => setShowHistoricalModal(true)}
             title="Acervo Histórico de Personalidades Famosas e Eventos"
@@ -1378,6 +1412,7 @@ export default function App() {
           accounts={accounts}
           savedCharts={savedCharts}
           incomingShares={incomingShares}
+          initialSection={accountModalSection}
           onClose={() => setShowAccountModal(false)}
           onSwitchAccount={(acc) => loadAccountData(acc, false)}
           onCreateAccount={async (name, email, pass, handle, bio) => {
@@ -1391,7 +1426,17 @@ export default function App() {
           onOpenChart={(rec) => openNewTabChart(rec.input, rec.id)}
           onOpenChartInput={(inp) => openNewTabChart(inp)}
           onOpenAsBiWheel={attachSecondaryChart}
-          onShareChart={(inp) => setShareModalState({ open: true, mode: 'send', input: inp })}
+          onShareChart={(inp) =>
+            setShareModalState({ open: true, mode: 'send', input: inp, recipientHandle: undefined })
+          }
+          onShareToHandle={(handle) =>
+            setShareModalState({
+              open: true,
+              mode: 'send',
+              input: activeTab.chartInput,
+              recipientHandle: handle,
+            })
+          }
           onOpenReceiveShare={() =>
             setShareModalState({ open: true, mode: 'receive', input: activeTab.chartInput })
           }
@@ -1409,7 +1454,8 @@ export default function App() {
           accounts={accounts}
           chartInput={shareModalState.input ?? activeTab.chartInput}
           initialMode={shareModalState.mode}
-          onClose={() => setShareModalState((s) => ({ ...s, open: false }))}
+          initialRecipientHandle={shareModalState.recipientHandle}
+          onClose={() => setShareModalState((s) => ({ ...s, open: false, recipientHandle: undefined }))}
           onImportReceivedChart={async (payload, saveToAccount) => {
             let savedId: string | undefined;
             if (saveToAccount && activeAccount) {

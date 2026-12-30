@@ -7,13 +7,19 @@ import {
   type PortableSharedChartPayload,
 } from '../storage/db';
 import { triggerFileDownload } from '../storage/fixedStarsIO';
-import { getCloudSession, sendChartToCloudHandle } from '../storage/supabaseSync';
+import {
+  getCloudSession,
+  searchCloudProfiles,
+  sendChartToCloudHandle,
+  type PublicProfileSummary,
+} from '../storage/supabaseSync';
 
 interface ShareChartModalProps {
   activeAccount: AccountProfile;
   accounts: AccountProfile[];
   chartInput: ChartInput;
   initialMode?: 'send' | 'receive';
+  initialRecipientHandle?: string;
   onClose: () => void;
   onImportReceivedChart: (payload: PortableSharedChartPayload, saveToAccount: boolean) => Promise<void>;
 }
@@ -23,6 +29,7 @@ export const ShareChartModal: React.FC<ShareChartModalProps> = ({
   accounts,
   chartInput,
   initialMode = 'send',
+  initialRecipientHandle = '',
   onClose,
   onImportReceivedChart,
 }) => {
@@ -35,16 +42,49 @@ export const ShareChartModal: React.FC<ShareChartModalProps> = ({
   const [previewPayload, setPreviewPayload] = useState<PortableSharedChartPayload | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [cloudHandleTarget, setCloudHandleTarget] = useState('');
+  const [cloudHandleTarget, setCloudHandleTarget] = useState(initialRecipientHandle);
   const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [sendingCloud, setSendingCloud] = useState(false);
+  const [showProfilePicker, setShowProfilePicker] = useState(false);
+  const [pickerResults, setPickerResults] = useState<PublicProfileSummary[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     getCloudSession()
-      .then((u) => setCloudConnected(Boolean(u)))
-      .catch(() => setCloudConnected(false));
+      .then((u) => {
+        setCloudConnected(Boolean(u));
+        setCloudUserId(u?.userId ?? null);
+      })
+      .catch(() => {
+        setCloudConnected(false);
+        setCloudUserId(null);
+      });
   }, []);
+
+  useEffect(() => {
+    if (!showProfilePicker || !cloudConnected) return;
+    let cancelled = false;
+    setPickerLoading(true);
+    const timer = window.setTimeout(() => {
+      searchCloudProfiles(cloudHandleTarget, 30)
+        .then((res) => {
+          if (cancelled) return;
+          setPickerResults(res.profiles);
+        })
+        .catch(() => {
+          if (!cancelled) setPickerResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setPickerLoading(false);
+        });
+    }, cloudHandleTarget.trim() ? 200 : 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [showProfilePicker, cloudConnected, cloudHandleTarget]);
 
   const handleSendOnlineByHandle = async () => {
     setError(null);
@@ -221,25 +261,86 @@ export const ShareChartModal: React.FC<ShareChartModalProps> = ({
 
               {/* Online Supabase send by @handle */}
               <div className="twk-panel rounded-lg p-3 space-y-2 border border-sky-500/30">
-                <div className="font-semibold text-sky-400">
-                  1. Enviar Online via Supabase (por @handle de outro usuário)
+                <div className="flex items-center justify-between gap-2">
+                  <div className="font-semibold text-sky-400">
+                    1. Enviar Online via Supabase (por @handle de outro usuário)
+                  </div>
+                  {cloudConnected && (
+                    <button
+                      type="button"
+                      onClick={() => setShowProfilePicker((v) => !v)}
+                      className="px-2 py-0.5 rounded border border-sky-500/40 text-sky-300 hover:bg-sky-500/15 text-[10.5px] cursor-pointer"
+                    >
+                      {showProfilePicker ? 'Fechar lista' : 'Procurar perfis'}
+                    </button>
+                  )}
                 </div>
                 {cloudConnected ? (
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="@handle do usuário (ex: @joao)"
-                      value={cloudHandleTarget}
-                      onChange={(e) => setCloudHandleTarget(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] font-mono-deg"
-                    />
-                    <button
-                      disabled={sendingCloud}
-                      onClick={handleSendOnlineByHandle}
-                      className="px-3 py-1.5 rounded bg-sky-500 text-[#0b0e14] font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      {sendingCloud ? 'Enviando...' : 'Enviar Online'}
-                    </button>
+                  <div className="space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="@handle do usuário (ex: @joao)"
+                        value={cloudHandleTarget}
+                        onFocus={() => setShowProfilePicker(true)}
+                        onChange={(e) => setCloudHandleTarget(e.target.value)}
+                        className="flex-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] font-mono-deg"
+                      />
+                      <button
+                        disabled={sendingCloud}
+                        onClick={handleSendOnlineByHandle}
+                        className="px-3 py-1.5 rounded bg-sky-500 text-[#0b0e14] font-semibold cursor-pointer disabled:opacity-50"
+                      >
+                        {sendingCloud ? 'Enviando...' : 'Enviar Online'}
+                      </button>
+                    </div>
+
+                    {showProfilePicker && (
+                      <div className="rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] max-h-44 overflow-y-auto divide-y divide-[var(--twk-border-subtle)]">
+                        {pickerLoading ? (
+                          <div className="p-2.5 text-[11px] text-[var(--twk-text-muted)] text-center">
+                            Buscando perfis cadastrados...
+                          </div>
+                        ) : pickerResults.length === 0 ? (
+                          <div className="p-2.5 text-[11px] text-[var(--twk-text-muted)] text-center">
+                            Nenhum perfil encontrado.
+                          </div>
+                        ) : (
+                          pickerResults.map((p) => {
+                            const isSelf = p.id === cloudUserId;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  setCloudHandleTarget(p.handle);
+                                  setShowProfilePicker(false);
+                                }}
+                                className="w-full px-2.5 py-1.5 text-left hover:bg-[var(--twk-surface-2)] flex items-center justify-between gap-2 cursor-pointer"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold text-[#0b0e14] shrink-0"
+                                    style={{ backgroundColor: p.avatarColor || '#d4a853' }}
+                                  >
+                                    {p.name.slice(0, 2).toUpperCase()}
+                                  </span>
+                                  <span className="font-medium truncate">{p.name}</span>
+                                  <span className="font-mono-deg text-[10.5px] text-[var(--twk-gold)] shrink-0">
+                                    {p.handle}
+                                  </span>
+                                </div>
+                                {isSelf && (
+                                  <span className="text-[9.5px] px-1.5 py-0.5 rounded bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] shrink-0">
+                                    Você
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-[11px] text-[var(--twk-text-muted)]">
