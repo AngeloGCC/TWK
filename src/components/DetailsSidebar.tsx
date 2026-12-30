@@ -742,7 +742,11 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                               {f.isMajor ? '★ ' : '· '}
                               {f.source}: {f.detail}
                             </span>
-                            <span className="font-mono-deg shrink-0 whitespace-nowrap">
+                            <span
+                              className={`font-mono-deg shrink-0 whitespace-nowrap ${
+                                !f.isMajor && pillar.minorSummary && pillar.minorSummary.count > 1 ? 'opacity-65' : ''
+                              }`}
+                            >
                               <span className={f.calor > 0 ? 'text-rose-300' : 'text-sky-300'}>
                                 C{f.calor > 0 ? `+${f.calor}` : f.calor}
                               </span>{' '}
@@ -752,6 +756,40 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                             </span>
                           </div>
                         ))}
+                        {pillar.minorSummary && pillar.minorSummary.count > 1 && (
+                          <div className="flex justify-between items-center text-[10px] gap-2 pt-1 mt-1 border-t border-dashed border-[var(--twk-border-subtle)]">
+                            <span className="text-[var(--twk-gold)]/90 font-medium">
+                              ↳ Média das {pillar.minorSummary.count} secundárias (máx ±{pillar.minorSummary.cap})
+                              {pillar.minorSummary.capped
+                                ? ` · bruto C${pillar.minorSummary.rawCalor > 0 ? `+${pillar.minorSummary.rawCalor}` : pillar.minorSummary.rawCalor} U${pillar.minorSummary.rawUmidez > 0 ? `+${pillar.minorSummary.rawUmidez}` : pillar.minorSummary.rawUmidez}`
+                                : ''}
+                            </span>
+                            <span className="font-mono-deg shrink-0 whitespace-nowrap font-semibold">
+                              <span
+                                className={
+                                  pillar.minorSummary.effectiveCalor > 0
+                                    ? 'text-rose-300'
+                                    : pillar.minorSummary.effectiveCalor < 0
+                                      ? 'text-sky-300'
+                                      : 'text-[var(--twk-text-muted)]'
+                                }
+                              >
+                                C{pillar.minorSummary.effectiveCalor > 0 ? `+${pillar.minorSummary.effectiveCalor}` : pillar.minorSummary.effectiveCalor}
+                              </span>{' '}
+                              <span
+                                className={
+                                  pillar.minorSummary.effectiveUmidez > 0
+                                    ? 'text-indigo-300'
+                                    : pillar.minorSummary.effectiveUmidez < 0
+                                      ? 'text-amber-300'
+                                      : 'text-[var(--twk-text-muted)]'
+                                }
+                              >
+                                U{pillar.minorSummary.effectiveUmidez > 0 ? `+${pillar.minorSummary.effectiveUmidez}` : pillar.minorSummary.effectiveUmidez}
+                              </span>
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   ))}

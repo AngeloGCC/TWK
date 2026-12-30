@@ -22,9 +22,9 @@ export const TEMPERAMENT_METHODS: Array<{
 }> = [
   {
     id: 'twk_weighted',
-    label: 'Fórmula TWK — 5 Pilares (Peso ±2 / ±1)',
-    shortLabel: '5 Pilares (±2/±1)',
-    description: 'Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte (peso maior ±2, variáveis menores ±1).',
+    label: 'Fórmula TWK — 5 Pilares (Peso ±2 / Média ≤ ±1)',
+    shortLabel: '5 Pilares (TWK)',
+    description: 'Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte (principais ±2; secundárias em média até ±1 por pilar; Mercúrio assume o signo onde está).',
   },
   {
     id: 'lilly_classic',
@@ -102,6 +102,30 @@ export function planetToHumor(pid: ClassicalPlanetId, oriental: boolean): Signed
         ? { calorSign: 1, umidezSign: 1, humorName: 'Sanguíneo (Mercúrio Oriental)' }
         : { calorSign: -1, umidezSign: -1, humorName: 'Melancólico (Mercúrio Ocidental)' };
   }
+}
+
+/**
+ * Exclusive to the TWK 5-Pillar formula:
+ * Mercury takes the temperament (element) of the zodiac sign it occupies.
+ * Classical textbook formulas (Lilly, Greenbaum, Frawley, Bonatti, Zoller) keep
+ * their own historical rule via planetToHumor / planetPhaseModifiedHumor.
+ */
+function twkPlanetToHumor(
+  pid: ClassicalPlanetId,
+  signIndex: number,
+  oriental: boolean
+): SignedHumor {
+  if (pid === 'mercury') {
+    const mSign = SIGNS[signIndex];
+    const h = elementToHumor(mSign.element);
+    const shortHumor = h.humorName.split(' (')[0];
+    return {
+      calorSign: h.calorSign,
+      umidezSign: h.umidezSign,
+      humorName: `${shortHumor} · signo ${mSign.glyph} ${mSign.namePt}`,
+    };
+  }
+  return planetToHumor(pid, oriental);
 }
 
 /**
@@ -342,12 +366,70 @@ export function computeTemperament(
     CLASSICAL_PLANETS.includes(p.id as ClassicalPlanetId)
   );
 
+  const isTwkAveraged = method === 'twk_weighted' || method === 'custom';
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
   const pillars: TemperamentPillarSummary[] = [];
 
-  const addPillar = (id: string, title: string, list: TemperamentFactor[]) => {
-    const calor = list.reduce((s, f) => s + f.calor, 0);
-    const umidez = list.reduce((s, f) => s + f.umidez, 0);
-    pillars.push({ id, title, calor, umidez, factors: list });
+  /**
+   * Adds a temperament pillar.
+   * When minorCap is provided (TWK 5-Pillar / Custom), all secondary (minor) factors
+   * within the pillar are averaged/normalized after opposite cancellation so their
+   * combined net Calor and Umidez never exceed ±minorCap (1 unit by default).
+   */
+  const addPillar = (
+    id: string,
+    title: string,
+    list: TemperamentFactor[],
+    minorCap?: number
+  ) => {
+    if (minorCap !== undefined) {
+      const majorList = list.filter((f) => f.isMajor);
+      const minorList = list.filter((f) => !f.isMajor);
+      const majorCalor = majorList.reduce((s, f) => s + f.calor, 0);
+      const majorUmidez = majorList.reduce((s, f) => s + f.umidez, 0);
+
+      let minorSummary: TemperamentPillarSummary['minorSummary'];
+      let effMinorCalor = 0;
+      let effMinorUmidez = 0;
+
+      if (minorList.length > 0) {
+        const rawCalor = round2(minorList.reduce((s, f) => s + f.calor, 0));
+        const rawUmidez = round2(minorList.reduce((s, f) => s + f.umidez, 0));
+        const maxAxis = Math.max(Math.abs(rawCalor), Math.abs(rawUmidez));
+        const capped = maxAxis > minorCap + 1e-9;
+        if (capped) {
+          const scale = minorCap / maxAxis;
+          effMinorCalor = round2(rawCalor * scale);
+          effMinorUmidez = round2(rawUmidez * scale);
+        } else {
+          effMinorCalor = rawCalor;
+          effMinorUmidez = rawUmidez;
+        }
+        minorSummary = {
+          count: minorList.length,
+          rawCalor,
+          rawUmidez,
+          effectiveCalor: effMinorCalor,
+          effectiveUmidez: effMinorUmidez,
+          cap: minorCap,
+          capped,
+        };
+      }
+
+      pillars.push({
+        id,
+        title,
+        calor: round2(majorCalor + effMinorCalor),
+        umidez: round2(majorUmidez + effMinorUmidez),
+        factors: list,
+        minorSummary,
+      });
+    } else {
+      const calor = round2(list.reduce((s, f) => s + f.calor, 0));
+      const umidez = round2(list.reduce((s, f) => s + f.umidez, 0));
+      pillars.push({ id, title, calor, umidez, factors: list });
+    }
   };
 
   const getAspectingClassical = (targetId: ClassicalPlanetId, maxOrb?: number) => {
@@ -381,7 +463,7 @@ export function computeTemperament(
   };
 
   // --- METHOD-SPECIFIC PILLAR BUILDERS ---
-  if (method === 'twk_weighted' || method === 'custom') {
+  if (isTwkAveraged) {
     const majorW = Math.max(0.5, Number(cfg.majorWeight) || 2);
     const minorW = Math.max(0.25, Number(cfg.minorWeight) || 1);
 
@@ -401,17 +483,25 @@ export function computeTemperament(
       );
       if (cfg.ascIncludeHouse1Planets) {
         for (const p of classical.filter((x) => x.house === 1)) {
-          const h = planetToHumor(p.id as ClassicalPlanetId, Boolean(p.accidental?.oriental));
+          const h = twkPlanetToHumor(
+            p.id as ClassicalPlanetId,
+            p.position.signIndex,
+            Boolean(p.accidental?.oriental)
+          );
           f.push(buildFactor('Ascendente', 'Planeta na Casa 1', `${p.glyph} ${p.name} (${h.humorName})`, h, false, minorW));
         }
       }
-      addPillar('ascendant', '1. Ascendente', f);
+      addPillar('ascendant', '1. Ascendente', f, minorW);
     }
 
     // 2. Regente do Ascendente
     if (cfg.useAscRuler) {
       const f: TemperamentFactor[] = [];
-      const rulerHumor = planetToHumor(ascRulerId, Boolean(ascRuler.accidental?.oriental));
+      const rulerHumor = twkPlanetToHumor(
+        ascRulerId,
+        ascRuler.position.signIndex,
+        Boolean(ascRuler.accidental?.oriental)
+      );
       f.push(buildFactor('Regente do ASC', 'Elemento do Regente', `${ascRuler.glyph} ${ascRuler.name} (${rulerHumor.humorName})`, rulerHumor, true, majorW));
       if (cfg.ascRulerIncludeSign) {
         const rSign = SIGNS[ascRuler.position.signIndex];
@@ -420,11 +510,15 @@ export function computeTemperament(
       }
       if (cfg.ascRulerIncludeAspects) {
         for (const { aspect, planet, otherId } of getAspectingClassical(ascRulerId)) {
-          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          const ph = twkPlanetToHumor(
+            otherId,
+            planet.position.signIndex,
+            Boolean(planet.accidental?.oriental)
+          );
           f.push(buildFactor('Regente do ASC', `Aspecto ao Regente (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
         }
       }
-      addPillar('asc_ruler', '2. Regente do Ascendente', f);
+      addPillar('asc_ruler', '2. Regente do Ascendente', f, minorW);
     }
 
     // 3. Fase da Lua
@@ -439,11 +533,15 @@ export function computeTemperament(
       }
       if (cfg.moonIncludeAspects) {
         for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
-          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          const ph = twkPlanetToHumor(
+            otherId,
+            planet.position.signIndex,
+            Boolean(planet.accidental?.oriental)
+          );
           f.push(buildFactor('Fase da Lua', `Aspecto à Lua (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
         }
       }
-      addPillar('moon_phase', '3. Fase da Lua', f);
+      addPillar('moon_phase', '3. Fase da Lua', f, minorW);
     }
 
     // 4. Estação do Sol
@@ -458,11 +556,15 @@ export function computeTemperament(
       }
       if (cfg.sunIncludeAspects) {
         for (const { aspect, planet, otherId } of getAspectingClassical('sun')) {
-          const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+          const ph = twkPlanetToHumor(
+            otherId,
+            planet.position.signIndex,
+            Boolean(planet.accidental?.oriental)
+          );
           f.push(buildFactor('Estação do Sol', `Aspecto ao Sol (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, minorW));
         }
       }
-      addPillar('sun_season', '4. Estação do Sol', f);
+      addPillar('sun_season', '4. Estação do Sol', f, minorW);
     }
 
     // 5. Planeta Mais Forte
@@ -482,7 +584,11 @@ export function computeTemperament(
       for (const spId of strongestIds) {
         const sp = chart.planets.find((p) => p.id === spId);
         if (!sp) continue;
-        const sh = planetToHumor(spId, Boolean(sp.accidental?.oriental));
+        const sh = twkPlanetToHumor(
+          spId,
+          sp.position.signIndex,
+          Boolean(sp.accidental?.oriental)
+        );
         f.push(buildFactor('Planeta Mais Forte', useAlmuten ? 'Almuten Figuris' : 'Humor do Planeta Mais Forte', `${sp.glyph} ${sp.name} (${sh.humorName})${splitDivisor > 1 ? ' · empate' : ''}`, sh, true, effMajor));
         if (cfg.strongestIncludeSign) {
           const spSign = SIGNS[sp.position.signIndex];
@@ -491,12 +597,16 @@ export function computeTemperament(
         }
         if (cfg.strongestIncludeAspects) {
           for (const { aspect, planet, otherId } of getAspectingClassical(spId)) {
-            const ph = planetToHumor(otherId, Boolean(planet.accidental?.oriental));
+            const ph = twkPlanetToHumor(
+              otherId,
+              planet.position.signIndex,
+              Boolean(planet.accidental?.oriental)
+            );
             f.push(buildFactor('Planeta Mais Forte', `Aspecto a ${sp.name} (${ASPECT_DEFS[aspect.type].glyph})`, `${planet.glyph} ${planet.name} (${ph.humorName})`, ph, false, effMinor));
           }
         }
       }
-      addPillar('strongest_planet', useAlmuten ? '5. Senhor da Genitura (Almuten)' : '5. Planeta Mais Forte', f);
+      addPillar('strongest_planet', useAlmuten ? '5. Senhor da Genitura (Almuten)' : '5. Planeta Mais Forte', f, minorW);
     }
   } else if (method === 'lilly_classic') {
     // William Lilly (Christian Astrology, 1647) — equal 1:1 count
@@ -694,27 +804,67 @@ export function computeTemperament(
   }
 
   const factors = pillars.flatMap((p) => p.factors);
-  const round2 = (n: number) => Math.round(n * 100) / 100;
 
-  const calorTotal = round2(factors.reduce((s, f) => s + f.calor, 0));
-  const umidezTotal = round2(factors.reduce((s, f) => s + f.umidez, 0));
-  const hot = round2(factors.reduce((s, f) => s + f.hot, 0));
-  const cold = round2(factors.reduce((s, f) => s + f.cold, 0));
-  const moist = round2(factors.reduce((s, f) => s + f.moist, 0));
-  const dry = round2(factors.reduce((s, f) => s + f.dry, 0));
-
+  let hot = 0;
+  let cold = 0;
+  let moist = 0;
+  let dry = 0;
   const humorWeights: Record<FourTemperamentKey, number> = {
     choleric: 0,
     sanguine: 0,
     melancholic: 0,
     phlegmatic: 0,
   };
-  for (const f of factors) {
-    if (f.calor > 0 && f.umidez < 0) humorWeights.choleric += f.weight;
-    else if (f.calor > 0 && f.umidez > 0) humorWeights.sanguine += f.weight;
-    else if (f.calor < 0 && f.umidez < 0) humorWeights.melancholic += f.weight;
-    else if (f.calor < 0 && f.umidez > 0) humorWeights.phlegmatic += f.weight;
+
+  const addSignedContribution = (calor: number, umidez: number, weight: number) => {
+    if (calor > 0) hot += calor;
+    else if (calor < 0) cold += Math.abs(calor);
+    if (umidez > 0) moist += umidez;
+    else if (umidez < 0) dry += Math.abs(umidez);
+
+    if (calor > 0 && umidez < 0) humorWeights.choleric += weight;
+    else if (calor > 0 && umidez > 0) humorWeights.sanguine += weight;
+    else if (calor < 0 && umidez < 0) humorWeights.melancholic += weight;
+    else if (calor < 0 && umidez > 0) humorWeights.phlegmatic += weight;
+    else if (calor > 0 && umidez === 0) {
+      humorWeights.choleric += weight / 2;
+      humorWeights.sanguine += weight / 2;
+    } else if (calor < 0 && umidez === 0) {
+      humorWeights.melancholic += weight / 2;
+      humorWeights.phlegmatic += weight / 2;
+    } else if (calor === 0 && umidez > 0) {
+      humorWeights.sanguine += weight / 2;
+      humorWeights.phlegmatic += weight / 2;
+    } else if (calor === 0 && umidez < 0) {
+      humorWeights.choleric += weight / 2;
+      humorWeights.melancholic += weight / 2;
+    }
+  };
+
+  for (const pillar of pillars) {
+    if (isTwkAveraged) {
+      for (const f of pillar.factors) {
+        if (f.isMajor) addSignedContribution(f.calor, f.umidez, f.weight);
+      }
+      if (pillar.minorSummary) {
+        const mc = pillar.minorSummary.effectiveCalor;
+        const mu = pillar.minorSummary.effectiveUmidez;
+        const mw = Math.max(Math.abs(mc), Math.abs(mu));
+        if (mw > 0) addSignedContribution(mc, mu, mw);
+      }
+    } else {
+      for (const f of pillar.factors) {
+        addSignedContribution(f.calor, f.umidez, f.weight);
+      }
+    }
   }
+
+  hot = round2(hot);
+  cold = round2(cold);
+  moist = round2(moist);
+  dry = round2(dry);
+  const calorTotal = round2(hot - cold);
+  const umidezTotal = round2(moist - dry);
 
   const { primary, customName, isAxisTie, meta } = classifyFromBalance(
     calorTotal,

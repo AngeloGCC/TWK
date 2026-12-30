@@ -541,30 +541,71 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     expect(pureRes.percentages).toEqual({ choleric: 0, sanguine: 0, melancholic: 0, phlegmatic: 100 });
     expect(pureRes.secondary).toBeNull();
 
-    // Regression: opposite cancellation case (e.g., Sanguine + Melancholic cancel partially while Choleric wins Calor/Umidez)
-    // Cancer ASC (-2,+2) won't happen here; build Gemini ASC (Sanguine +2,+2) + Jupiter (Sanguine +1,+1) + Saturn (Melancholic -1,-1) + Mars (Choleric +1,-1) + Sun (Choleric +1,-1) -> calor +4, umidez 0 OR add Mars + Sun + Saturn in H1 with Aries ASC
-    const mockCancellation = {
+    // Exact User Example 3 (Averaging/capping light variables to <= 1 unit):
+    // 4 light variables in House 1: 1 Phlegmatic (Moon -1,+1) + 1 Choleric (Mars +1,-1) + 2 Melancholic (Saturn -1,-1 & Mercury in Capricorn -1,-1).
+    // Phlegmatic & Choleric cancel -> raw sum = (-2,-2) -> averaged/capped to (-1,-1)!
+    // Combined with Cancer ASC (-2,+2) => Pillar total = (-3,+1).
+    const mockFourMinors = {
       ...natal,
-      ascendant: toZodiacPosition(65), // Gemini: Sanguine (+2, +2)
+      ascendant: toZodiacPosition(100), // Cancer (-2, +2)
       planets: natal.planets.map((p) => {
-        if (p.id === 'jupiter') return { ...p, house: 1 }; // Sanguine (+1, +1) -> total San raw=3
-        if (p.id === 'saturn') return { ...p, house: 1 };  // Melancholic (-1, -1)
-        if (p.id === 'mercury') return { ...p, house: 1, accidental: p.accidental ? { ...p.accidental, oriental: false } : null }; // Melancholic (-1, -1) -> total Mel raw=2
-        if (p.id === 'mars') return { ...p, house: 1 };    // Choleric (+1, -1)
-        if (p.id === 'sun') return { ...p, house: 1 };     // Choleric (+1, -1) -> total Col raw=2
+        if (p.id === 'moon') return { ...p, house: 1 };   // Phlegmatic (-1, +1)
+        if (p.id === 'mars') return { ...p, house: 1 };   // Choleric (+1, -1)
+        if (p.id === 'saturn') return { ...p, house: 1 }; // Melancholic (-1, -1)
+        if (p.id === 'mercury') return { ...p, house: 1, position: toZodiacPosition(280) }; // Capricorn (Earth -> Melancholic -1, -1 in TWK!)
         return { ...p, house: 5 };
       }),
     };
-    // Raw weights: Sanguine=3, Melancholic=2, Choleric=2, Phlegmatic=0
-    // Net Calor = +2 +1 -1 -1 +1 +1 = +3 (Quente)
-    // Net Umidez = +2 +1 -1 -1 -1 -1 = -1 (Seco) -> Primary MUST be Choleric AND Choleric MUST have highest %!
-    const cancelRes = computeTemperament(mockCancellation, cancerOnlyCfg);
-    expect(cancelRes.calorTotal).toBe(3);
-    expect(cancelRes.umidezTotal).toBe(-1);
-    expect(cancelRes.primary).toBe('choleric');
-    expect(cancelRes.secondary).toBe('sanguine');
+    const fourMinorsRes = computeTemperament(mockFourMinors, cancerOnlyCfg);
+    expect(fourMinorsRes.pillars[0].minorSummary?.rawCalor).toBe(-2);
+    expect(fourMinorsRes.pillars[0].minorSummary?.rawUmidez).toBe(-2);
+    expect(fourMinorsRes.pillars[0].minorSummary?.effectiveCalor).toBe(-1);
+    expect(fourMinorsRes.pillars[0].minorSummary?.effectiveUmidez).toBe(-1);
+    expect(fourMinorsRes.pillars[0].minorSummary?.capped).toBe(true);
+    expect(fourMinorsRes.calorTotal).toBe(-3);
+    expect(fourMinorsRes.umidezTotal).toBe(1);
+    assertConsistentTemperament(fourMinorsRes);
+
+    // Mercury sign-based rule ONLY applies to TWK formula, NOT classical formulas (Lilly/etc.)
+    const mockMercuryAriesOccidental = {
+      ...natal,
+      ascendant: toZodiacPosition(100), // Cancer (-2, +2)
+      planets: natal.planets.map((p) => {
+        if (p.id === 'mercury') {
+          return {
+            ...p,
+            house: 1,
+            position: toZodiacPosition(15), // Aries (Fire -> Choleric +1, -1 in TWK)
+            accidental: p.accidental ? { ...p.accidental, oriental: false } : null, // Occidental -> Melancholic -1, -1 in Lilly
+          };
+        }
+        return { ...p, house: 5 };
+      }),
+    };
+    const mercTwk = computeTemperament(mockMercuryAriesOccidental, cancerOnlyCfg);
+    const mercTwkFactor = mercTwk.pillars[0].factors.find((f) => f.source === 'Planeta na Casa 1')!;
+    expect(mercTwkFactor.calor).toBe(1);   // Choleric (+1, -1) from Aries
+    expect(mercTwkFactor.umidez).toBe(-1);
+
+    const mercLilly = computeTemperament(mockMercuryAriesOccidental, { ...DEFAULT_TEMPERAMENT_CONFIG, method: 'lilly_classic' });
+    const mercLillyFactor = mercLilly.pillars[0].factors.find((f) => f.source === 'Planeta na Casa 1')!;
+    expect(mercLillyFactor.calor).toBe(-1);  // Melancholic (-1, -1) from occidental nature in Lilly
+    expect(mercLillyFactor.umidez).toBe(-1);
+
+    // Regression: opposite cancellation case across Lilly 1:1 count -> Primary ALWAYS has highest %
+    const mockCancellation = {
+      ...natal,
+      ascendant: toZodiacPosition(65), // Gemini: Sanguine (+1, +1)
+      planets: natal.planets.map((p) => {
+        if (p.id === 'jupiter') return { ...p, house: 1 }; // Sanguine
+        if (p.id === 'saturn') return { ...p, house: 1 };  // Melancholic
+        if (p.id === 'mars') return { ...p, house: 1 };    // Choleric
+        if (p.id === 'sun') return { ...p, house: 1 };     // Choleric
+        return { ...p, house: 5 };
+      }),
+    };
+    const cancelRes = computeTemperament(mockCancellation, { ...DEFAULT_TEMPERAMENT_CONFIG, method: 'lilly_classic' });
     assertConsistentTemperament(cancelRes);
-    expect(cancelRes.percentages.choleric).toBeGreaterThan(cancelRes.percentages.sanguine);
 
     for (const method of ['twk_weighted', 'lilly_classic', 'greenbaum_ptolemy', 'frawley_applied', 'bonatti_medieval', 'zoller_medieval'] as const) {
       const rep = computeTemperament(natal, { ...DEFAULT_TEMPERAMENT_CONFIG, method });

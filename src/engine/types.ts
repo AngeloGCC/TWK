@@ -421,6 +421,15 @@ export interface TemperamentPillarSummary {
   calor: number;
   umidez: number;
   factors: TemperamentFactor[];
+  minorSummary?: {
+    count: number;
+    rawCalor: number;
+    rawUmidez: number;
+    effectiveCalor: number;
+    effectiveUmidez: number;
+    cap: number;
+    capped: boolean;
+  };
 }
 
 export interface TemperamentReport {
