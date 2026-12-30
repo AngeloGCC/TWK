@@ -7,7 +7,8 @@ import { calculateChart } from '../chartCalculator';
 import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, DEFAULT_TEMPERAMENT_CONFIG, TERMS } from '../constants';
 import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
 import { scanElectionalWindows } from '../elections';
-import { formatFixedStarPosition, parseZodiacString, toZodiacPosition } from '../math';
+import { getSwissEph } from '../ephemeris';
+import { formatFixedStarPosition, norm360, parseZodiacString, signedAngleDiff, toZodiacPosition } from '../math';
 import {
   computeAlmutenFiguris,
   computeCircumambulations,
@@ -19,6 +20,7 @@ import {
   computeSolarReturn,
 } from '../returnsAndMundane';
 import { computeTemperament } from '../temperament';
+import { formatDeltaDurationPt, solveTimeForBodyDrag } from '../timeDrag';
 import {
   computeAnnualProfections,
   computeFirdaria,
@@ -612,5 +614,79 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
       assertConsistentTemperament(rep);
       expect(rep.pillars.length).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  it('visually drags Sun, Moon, and Ascendant to exact target degrees in real time', async () => {
+    const swe = await getSwissEph();
+    const base = await calculateChart(j2000Input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const sun = base.planets.find((p) => p.id === 'sun')!;
+    const moon = base.planets.find((p) => p.id === 'moon')!;
+
+    // Drag Sun forward by +1.0° -> Sun lands within 0.01° of startLon + 1° (~1 solar day)
+    const sunDrag = solveTimeForBodyDrag(
+      swe,
+      base.input,
+      base.jdUt,
+      DEFAULT_SETTINGS,
+      'sun',
+      sun.position.longitude,
+      sun.speedLon,
+      1.0
+    );
+    const sunMoved = await calculateChart(sunDrag.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const sunMovedLon = sunMoved.planets.find((p) => p.id === 'sun')!.position.longitude;
+    expect(Math.abs(signedAngleDiff(norm360(sun.position.longitude + 1), sunMovedLon))).toBeLessThan(0.01);
+    expect(sunDrag.deltaSeconds).toBeGreaterThan(80000);
+    expect(sunDrag.deltaSeconds).toBeLessThan(92000);
+
+    // Drag Sun full revolution (+360°) -> ~1 tropical year later, same Sun degree
+    const sunYear = solveTimeForBodyDrag(
+      swe,
+      base.input,
+      base.jdUt,
+      DEFAULT_SETTINGS,
+      'sun',
+      sun.position.longitude,
+      sun.speedLon,
+      360
+    );
+    expect(sunYear.input.year).toBe(2000); // 2000 is leap year -> 365.2422 days from Jan 1 12:00 is Dec 31 17:48!
+    const sunYearChart = await calculateChart(sunYear.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const sunYearLon = sunYearChart.planets.find((p) => p.id === 'sun')!.position.longitude;
+    expect(Math.abs(signedAngleDiff(sun.position.longitude, sunYearLon))).toBeLessThan(0.01);
+
+    // Drag Moon forward by +1.0° -> Moon lands within 0.02° of startLon + 1° (~1h 50m)
+    const moonDrag = solveTimeForBodyDrag(
+      swe,
+      base.input,
+      base.jdUt,
+      DEFAULT_SETTINGS,
+      'moon',
+      moon.position.longitude,
+      moon.speedLon,
+      1.0
+    );
+    const moonMoved = await calculateChart(moonDrag.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const moonMovedLon = moonMoved.planets.find((p) => p.id === 'moon')!.position.longitude;
+    expect(Math.abs(signedAngleDiff(norm360(moon.position.longitude + 1), moonMovedLon))).toBeLessThan(0.02);
+
+    // Drag Ascendant forward by +1.0° -> ASC moves +1° (~4 minutes)
+    const ascDrag = solveTimeForBodyDrag(
+      swe,
+      base.input,
+      base.jdUt,
+      DEFAULT_SETTINGS,
+      'asc',
+      base.ascendant.longitude,
+      360.9856,
+      1.0
+    );
+    const ascMoved = await calculateChart(ascDrag.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    expect(Math.abs(signedAngleDiff(norm360(base.ascendant.longitude + 1), ascMoved.ascendant.longitude))).toBeLessThan(0.05);
+    expect(ascDrag.deltaSeconds).toBeGreaterThan(100);
+    expect(ascDrag.deltaSeconds).toBeLessThan(450);
+
+    expect(formatDeltaDurationPt(45)).toBe('+45s');
+    expect(formatDeltaDurationPt(-3720)).toBe('−1h 02m');
   });
 });

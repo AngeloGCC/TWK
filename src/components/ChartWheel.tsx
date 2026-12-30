@@ -1,9 +1,16 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type SwissEph from 'swisseph-wasm';
 import { ASPECT_DEFS, PLANETS, SIGNS, TERMS } from '../engine/constants';
-import { DEG2RAD, norm360 } from '../engine/math';
+import { DEG2RAD, norm360, RAD2DEG, signedAngleDiff } from '../engine/math';
+import {
+  formatDeltaDurationPt,
+  solveTimeForBodyDrag,
+  type DraggableBodyId,
+} from '../engine/timeDrag';
 import type {
   AspectData,
   CalculatedChart,
+  ChartInput,
   FixedStarConjunction,
   PlanetData,
 } from '../engine/types';
@@ -24,6 +31,9 @@ interface ChartWheelProps {
   theme: 'dark' | 'light';
   sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
+  swe?: SwissEph | null;
+  onDragChartTime?: (updated: ChartInput) => void;
+  onDragStart?: () => void;
 }
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
@@ -90,9 +100,51 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   theme,
   sidebarCollapsed = false,
   onToggleSidebar,
+  swe,
+  onDragChartTime,
+  onDragStart,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState<number>(1);
+
+  // Interactive visual planet / angle dragging state
+  const canDragTime = Boolean(swe && onDragChartTime);
+  const [dragHud, setDragHud] = useState<{
+    bodyId: DraggableBodyId;
+    label: string;
+    glyph: string;
+    color: string;
+    startLon: number;
+    deltaDeg: number;
+    deltaSeconds: number;
+    fineMode: boolean;
+  } | null>(null);
+
+  const dragRef = useRef<{
+    bodyId: DraggableBodyId;
+    label: string;
+    glyph: string;
+    color: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    active: boolean;
+    prevPointerAngleSvg: number;
+    accumulatedDeltaDeg: number;
+    startInput: ChartInput;
+    startJdUt: number;
+    startLon: number;
+    startSpeed: number;
+  } | null>(null);
+  const suppressClickRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const pendingDragUpdateRef = useRef<{ input: ChartInput; deltaDeg: number; deltaSeconds: number; fineMode: boolean } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // Landscape-fitted viewBox: maximizes wheel vertical diameter (~88% of viewport height)
   // while preserving generous left/right wings for Fixed Star labels without shrinking the wheel!
@@ -100,6 +152,146 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   const vbHeight = 760;
   const cx = vbWidth / 2;
   const cy = vbHeight / 2;
+
+  const clientToSvgAngle = useCallback(
+    (clientX: number, clientY: number): number => {
+      const svg = svgRef.current;
+      if (!svg) return 0;
+      const ctm = svg.getScreenCTM();
+      if (!ctm) return 0;
+      const inv = ctm.inverse();
+      const svgX = clientX * inv.a + clientY * inv.c + inv.e;
+      const svgY = clientX * inv.b + clientY * inv.d + inv.f;
+      return norm360(Math.atan2(svgY - cy, svgX - cx) * RAD2DEG);
+    },
+    [cx, cy]
+  );
+
+  const beginBodyPointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    bodyId: DraggableBodyId,
+    label: string,
+    glyph: string,
+    color: string,
+    startLon: number,
+    startSpeed: number
+  ) => {
+    if (!canDragTime || e.button !== 0) return;
+    e.stopPropagation();
+    const angle = clientToSvgAngle(e.clientX, e.clientY);
+    dragRef.current = {
+      bodyId,
+      label,
+      glyph,
+      color,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      active: false,
+      prevPointerAngleSvg: angle,
+      accumulatedDeltaDeg: 0,
+      startInput: chart.input,
+      startJdUt: chart.jdUt,
+      startLon,
+      startSpeed,
+    };
+  };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const st = dragRef.current;
+    if (!st || !swe || !onDragChartTime) return;
+    if (e.pointerId !== st.pointerId) return;
+
+    if (!st.active) {
+      const dist = Math.hypot(e.clientX - st.startClientX, e.clientY - st.startClientY);
+      if (dist < 4) return;
+      st.active = true;
+      suppressClickRef.current = true;
+      onDragStart?.();
+      try {
+        svgRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore capture errors on synthetic events
+      }
+      // Re-anchor angle at activation moment for zero initial jump
+      st.prevPointerAngleSvg = clientToSvgAngle(e.clientX, e.clientY);
+      setDragHud({
+        bodyId: st.bodyId,
+        label: st.label,
+        glyph: st.glyph,
+        color: st.color,
+        startLon: st.startLon,
+        deltaDeg: 0,
+        deltaSeconds: 0,
+        fineMode: e.shiftKey,
+      });
+      return;
+    }
+
+    const curAngle = clientToSvgAngle(e.clientX, e.clientY);
+    const stepSvg = signedAngleDiff(st.prevPointerAngleSvg, curAngle);
+    st.prevPointerAngleSvg = curAngle;
+
+    // Counter-clockwise in SVG (negative stepSvg) increases zodiac longitude (+)
+    const sensitivity = e.shiftKey ? 0.1 : 1;
+    st.accumulatedDeltaDeg += -stepSvg * sensitivity;
+
+    const sol = solveTimeForBodyDrag(
+      swe,
+      st.startInput,
+      st.startJdUt,
+      chart.settings,
+      st.bodyId,
+      st.startLon,
+      st.startSpeed,
+      st.accumulatedDeltaDeg
+    );
+
+    pendingDragUpdateRef.current = {
+      input: sol.input,
+      deltaDeg: st.accumulatedDeltaDeg,
+      deltaSeconds: sol.deltaSeconds,
+      fineMode: e.shiftKey,
+    };
+
+    if (rafRef.current === null) {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        const pending = pendingDragUpdateRef.current;
+        const activeDrag = dragRef.current;
+        if (!pending || !activeDrag) return;
+        onDragChartTime(pending.input);
+        setDragHud({
+          bodyId: activeDrag.bodyId,
+          label: activeDrag.label,
+          glyph: activeDrag.glyph,
+          color: activeDrag.color,
+          startLon: activeDrag.startLon,
+          deltaDeg: pending.deltaDeg,
+          deltaSeconds: pending.deltaSeconds,
+          fineMode: pending.fineMode,
+        });
+      });
+    }
+  };
+
+  const endBodyDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+    const st = dragRef.current;
+    if (!st || e.pointerId !== st.pointerId) return;
+    if (st.active) {
+      try {
+        svgRef.current?.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+      setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 60);
+    }
+    dragRef.current = null;
+    pendingDragUpdateRef.current = null;
+    setDragHud(null);
+  };
 
   const isMultiWheel = Boolean(secondaryChart);
   const ascLon = chart.ascendant.longitude;
@@ -386,19 +578,68 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
         </button>
       </div>
 
+      {/* Live HUD overlay while visually dragging a planet or angle */}
+      {dragHud && (() => {
+        const curPos =
+          dragHud.bodyId === 'asc'
+            ? chart.ascendant
+            : dragHud.bodyId === 'mc'
+              ? chart.midheaven
+              : chart.planets.find((p) => p.id === dragHud.bodyId)?.position;
+        return (
+          <div className="no-print pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--twk-surface)]/95 border border-[var(--twk-gold)] shadow-lg flex items-center gap-2 text-xs whitespace-nowrap">
+            <span className="font-bold" style={{ color: dragHud.color }}>
+              {dragHud.glyph} {dragHud.label}
+            </span>
+            <span className="font-mono-deg text-[var(--twk-gold)] font-semibold">
+              Δ {dragHud.deltaDeg >= 0 ? '+' : ''}
+              {dragHud.deltaDeg.toFixed(1)}°
+            </span>
+            {curPos && (
+              <span className="font-mono-deg text-[var(--twk-text)]">{curPos.formatted}</span>
+            )}
+            <span className="font-mono-deg text-sky-300 font-semibold">
+              {formatDeltaDurationPt(dragHud.deltaSeconds)}
+            </span>
+            {dragHud.fineMode && (
+              <span className="px-1.5 py-0.2 rounded bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] text-[10px]">
+                Fino 10×
+              </span>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Discreet hint for visual dragging */}
+      {canDragTime && !dragHud && (
+        <div className="no-print pointer-events-none absolute bottom-1.5 left-2 z-10 text-[10px] text-[var(--twk-text-muted)]/80 bg-[var(--twk-surface)]/75 px-2 py-0.5 rounded border border-[var(--twk-border-subtle)]/60 hidden sm:block">
+          Arraste qualquer astro (ou AC/MC) para mover o tempo · Shift = ajuste fino
+        </div>
+      )}
+
       {/* Scrollable container when zoomed in > 100% */}
       <div className={`w-full h-full flex items-center justify-center ${zoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${vbWidth} ${vbHeight}`}
           preserveAspectRatio="xMidYMid meet"
-          style={
-            zoom === 1
-              ? undefined
-              : { width: `${zoom * 100}%`, height: `${zoom * 100}%`, minWidth: `${zoom * 100}%`, minHeight: `${zoom * 100}%` }
-          }
-          className={zoom === 1 ? 'w-full h-full' : 'shrink-0'}
+          style={{
+            ...(zoom === 1
+              ? {}
+              : {
+                  width: `${zoom * 100}%`,
+                  height: `${zoom * 100}%`,
+                  minWidth: `${zoom * 100}%`,
+                  minHeight: `${zoom * 100}%`,
+                }),
+            touchAction: canDragTime ? 'none' : undefined,
+          }}
+          className={`${zoom === 1 ? 'w-full h-full' : 'shrink-0'} ${dragHud ? 'cursor-grabbing' : ''}`}
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={endBodyDrag}
+          onPointerCancel={endBodyDrag}
           onClick={(e) => {
+            if (suppressClickRef.current) return;
             if (e.target === e.currentTarget) onSelect(null);
           }}
         >
@@ -547,18 +788,52 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                 {isAngle && (() => {
                   const lbl = idx === 0 ? 'AC' : idx === 3 ? 'IC' : idx === 6 ? 'DC' : 'MC';
                   const lblPos = polar(cx, cy, rOuter + 24, angle);
+                  const draggableAngle: DraggableBodyId | null =
+                    idx === 0 ? 'asc' : idx === 9 ? 'mc' : null;
+                  const isDraggedAngle = dragHud?.bodyId === draggableAngle;
                   return (
-                    <text
-                      x={lblPos.x}
-                      y={lblPos.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize={14}
-                      fontWeight={800}
-                      fill={palette.axis}
+                    <g
+                      className={draggableAngle && canDragTime ? (isDraggedAngle ? 'cursor-grabbing' : 'cursor-grab') : undefined}
+                      onPointerDown={
+                        draggableAngle && canDragTime
+                          ? (e) =>
+                              beginBodyPointerDown(
+                                e,
+                                draggableAngle,
+                                draggableAngle === 'asc' ? 'Ascendente' : 'Meio do Céu',
+                                lbl,
+                                palette.axis,
+                                cusp.position.longitude,
+                                360.9856
+                              )
+                          : undefined
+                      }
                     >
-                      {lbl}
-                    </text>
+                      {draggableAngle && canDragTime && (
+                        <circle
+                          cx={lblPos.x}
+                          cy={lblPos.y}
+                          r={isDraggedAngle ? 17 : 14}
+                          fill={isDraggedAngle ? 'rgba(212,168,83,0.28)' : 'transparent'}
+                          stroke={isDraggedAngle ? palette.axis : 'none'}
+                          strokeWidth={1.6}
+                        />
+                      )}
+                      <text
+                        x={lblPos.x}
+                        y={lblPos.y}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fontSize={14}
+                        fontWeight={800}
+                        fill={palette.axis}
+                      >
+                        {lbl}
+                      </text>
+                      {draggableAngle && canDragTime && (
+                        <title>{`Arraste ${lbl} para girar o mapa no tempo (~4 min por grau)`}</title>
+                      )}
+                    </g>
                   );
                 })()}
               </g>
@@ -605,7 +880,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
           {tertiaryChart && renderOuterPlanetRing(placedTertiaryPlanets, rOuterRing2, '#6bd4a5')}
           {quaternaryChart && renderOuterPlanetRing(placedQuaternaryPlanets, rOuterRing3, '#c892f5')}
 
-          {/* Primary Chart Planets — Large, Crisp, Unmistakable */}
+          {/* Primary Chart Planets — Large, Crisp, Unmistakable & Visually Draggable */}
           {placedPlanets.map(({ rawLon, displayLon, planet }) => {
             const exactA = lonToSvgAngle(rawLon, ascLon);
             const dispA = lonToSvgAngle(displayLon, ascLon);
@@ -615,13 +890,29 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             const degPos = polar(cx, cy, rPlanetTrack - 28, dispA);
             const meta = PLANETS[planet.id];
             const selected = isPlanetHighlighted(planet.id);
+            const isDragged = dragHud?.bodyId === planet.id;
             const hasStarConj = chart.fixedStarConjunctions.some((c) => c.targetId === planet.id);
 
             return (
               <g
                 key={planet.id}
-                className="cursor-pointer"
-                onClick={() => onSelect({ kind: 'planet', id: planet.id })}
+                className={canDragTime ? (isDragged ? 'cursor-grabbing' : 'cursor-grab') : 'cursor-pointer'}
+                onPointerDown={(e) =>
+                  beginBodyPointerDown(
+                    e,
+                    planet.id,
+                    planet.name,
+                    planet.glyph,
+                    meta.color,
+                    planet.position.longitude,
+                    planet.speedLon
+                  )
+                }
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (suppressClickRef.current) return;
+                  onSelect({ kind: 'planet', id: planet.id });
+                }}
               >
                 <line
                   x1={tickOut.x}
@@ -629,7 +920,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   x2={tickIn.x}
                   y2={tickIn.y}
                   stroke={meta.color}
-                  strokeWidth={2.4}
+                  strokeWidth={isDragged ? 3.2 : 2.4}
                 />
                 <line
                   x1={tickIn.x}
@@ -637,20 +928,20 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   x2={pPos.x}
                   y2={pPos.y}
                   stroke={meta.color}
-                  strokeWidth={0.9}
-                  opacity={0.5}
+                  strokeWidth={isDragged ? 1.5 : 0.9}
+                  opacity={isDragged ? 0.9 : 0.5}
                 />
 
                 {/* Backing disc for crisp separation from house lines */}
                 <circle
                   cx={pPos.x}
                   cy={pPos.y}
-                  r={selected ? 21 : 18.5}
-                  fill={selected ? 'rgba(212,168,83,0.22)' : palette.bg}
-                  stroke={selected || hasStarConj ? palette.starGold : palette.lineSubtle}
-                  strokeWidth={selected ? 2 : hasStarConj ? 1.3 : 0.7}
-                  strokeDasharray={hasStarConj && !selected ? '3 2.5' : undefined}
-                  opacity={0.92}
+                  r={isDragged ? 24 : selected ? 21 : 18.5}
+                  fill={isDragged ? 'rgba(212,168,83,0.32)' : selected ? 'rgba(212,168,83,0.22)' : palette.bg}
+                  stroke={isDragged || selected || hasStarConj ? palette.starGold : palette.lineSubtle}
+                  strokeWidth={isDragged ? 2.6 : selected ? 2 : hasStarConj ? 1.3 : 0.7}
+                  strokeDasharray={hasStarConj && !selected && !isDragged ? '3 2.5' : undefined}
+                  opacity={0.94}
                 />
 
                 {/* Bold planet glyph */}
@@ -697,7 +988,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                 </text>
 
                 <title>
-                  {`${planet.name} ${planet.position.formatted} · Casa ${planet.house}${planet.essential ? ` · Essencial: ${planet.essential.score}` : ''}`}
+                  {`${planet.name} ${planet.position.formatted} · Casa ${planet.house}${planet.essential ? ` · Essencial: ${planet.essential.score}` : ''}${canDragTime ? '\n(Arraste para mover o tempo · Shift = ajuste fino)' : ''}`}
                 </title>
               </g>
             );

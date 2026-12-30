@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   CalendarClock,
   Compass,
   FolderHeart,
@@ -32,6 +33,7 @@ import { ChartWheel, type WheelSelection } from './components/ChartWheel';
 import { DetailsSidebar } from './components/DetailsSidebar';
 import { ElectionalView } from './components/ElectionalView';
 import { FixedStarsManager } from './components/FixedStarsManager';
+import { HelpGuideModal } from './components/HelpGuideModal';
 import { MundaneView } from './components/MundaneView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareChartModal } from './components/ShareChartModal';
@@ -130,7 +132,9 @@ export default function App() {
   const [showEditChartModal, setShowEditChartModal] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNewTabMenu, setShowNewTabMenu] = useState(false);
+  const [timePauseSignal, setTimePauseSignal] = useState(0);
   const [shareModalState, setShareModalState] = useState<{
     open: boolean;
     mode: 'send' | 'receive';
@@ -637,6 +641,16 @@ export default function App() {
             )}
           </button>
 
+          {/* Complete Features Guide / Help Manual */}
+          <button
+            onClick={() => setShowHelpModal(true)}
+            title="Guia completo de funcionalidades e explicações do TWK"
+            className="px-2 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)] text-xs flex items-center gap-1 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden md:inline">Guia</span>
+          </button>
+
           {/* Settings */}
           <button
             onClick={() => setShowSettingsModal(true)}
@@ -943,6 +957,9 @@ export default function App() {
                       theme={theme}
                       sidebarCollapsed={sidebarCollapsed}
                       onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
+                      swe={swe}
+                      onDragChartTime={updateActiveTabInput}
+                      onDragStart={() => setTimePauseSignal((n) => n + 1)}
                     />
                   )}
                 </div>
@@ -976,8 +993,10 @@ export default function App() {
             {/* Bottom Interactive Time Scrubber */}
             <TimeScrubber
               input={activeTab.chartInput}
+              chart={primaryChart}
               onChangeTime={updateActiveTabInput}
               onSaveTime={handleSaveActiveChartTime}
+              pauseSignal={timePauseSignal}
             />
           </>
         )}
@@ -1134,6 +1153,8 @@ export default function App() {
           onClose={() => setShowSettingsModal(false)}
         />
       )}
+
+      {showHelpModal && <HelpGuideModal onClose={() => setShowHelpModal(false)} />}
     </div>
   );
 }
