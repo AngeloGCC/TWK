@@ -139,6 +139,7 @@ export default function App() {
   const [selection, setSelection] = useState<WheelSelection | null>(null);
   const [mobilePane, setMobilePane] = useState<'wheel' | 'details'>('wheel');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [navRailExpanded, setNavRailExpanded] = useState(true);
 
   // Modals
   const [showNewChartModal, setShowNewChartModal] = useState(false);
@@ -551,30 +552,115 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[var(--twk-bg)] text-[var(--twk-text)]">
-      {/* === TOP HEADER BAR (Aspectarian-inspired precision bar) === */}
-      <header className="no-print h-12 px-3 border-b border-[var(--twk-border)] bg-[var(--twk-surface)] flex items-center justify-between gap-2 shrink-0">
-        {/* Left: Logo + Mode Navigation */}
+    <div className="h-screen w-screen flex overflow-hidden bg-[var(--twk-bg)] text-[var(--twk-text)]">
+      {/* === LEFT COLLAPSIBLE MODULE SIDEBAR RAIL (Option B — clean, spacious, 1-click navigation) === */}
+      <aside
+        className={`no-print hidden md:flex flex-col shrink-0 border-r border-[var(--twk-border)] bg-[var(--twk-surface)] transition-all duration-150 ${
+          navRailExpanded ? 'w-44' : 'w-14'
+        }`}
+      >
+        <div className="h-12 px-2.5 flex items-center justify-between border-b border-[var(--twk-border)] shrink-0">
+          <button
+            onClick={() => setMainMode('chart')}
+            className="flex items-center gap-2 cursor-pointer min-w-0"
+            title="TWK — Three Wise Kings"
+          >
+            <img src={`${import.meta.env.BASE_URL}twk-icon.svg`} alt="TWK" className="w-7 h-7 rounded-md shrink-0" />
+            {navRailExpanded && (
+              <div className="text-left leading-tight min-w-0">
+                <div className="text-xs font-bold tracking-widest text-[var(--twk-gold)]">TWK</div>
+                <div className="text-[9.5px] text-[var(--twk-text-muted)] truncate">Three Wise Kings</div>
+              </div>
+            )}
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-1.5 space-y-1">
+          {(
+            [
+              ['chart', 'Mapa', Compass],
+              ['solar_return', 'Rev. Solar', Orbit],
+              ['fixed_stars', `Estrelas (${fixedStars.length})`, Star],
+              ['timeline', 'Linha do Tempo', CalendarClock],
+              ['electional', 'Eleições', Sparkles],
+              ['mundane', 'Mundana', Globe],
+              ['medical', 'Medicina', HeartPulse],
+            ] as Array<[MainMode, string, React.FC<{ className?: string }>]>
+          ).map(([mode, label, Icon]) => {
+            const active = mainMode === mode;
+            return (
+              <button
+                key={mode}
+                onClick={() => setMainMode(mode)}
+                title={label}
+                className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] border border-[var(--twk-gold)]/40 font-semibold'
+                    : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] hover:bg-[var(--twk-surface-2)] border border-transparent'
+                } ${!navRailExpanded ? 'justify-center px-0' : ''}`}
+              >
+                <Icon className="w-4 h-4 shrink-0" />
+                {navRailExpanded && <span className="truncate">{label}</span>}
+              </button>
+            );
+          })}
+
+          <div className="my-2 border-t border-[var(--twk-border-subtle)]" />
+
+          <button
+            onClick={() => setShowHistoricalModal(true)}
+            title="Acervo Histórico (Personalidades & Eventos)"
+            className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              !navRailExpanded ? 'justify-center px-0' : ''
+            }`}
+          >
+            <BookMarked className="w-4 h-4 shrink-0" />
+            {navRailExpanded && <span className="truncate">Acervo Histórico</span>}
+          </button>
+
+          <button
+            onClick={() => setShowHelpModal(true)}
+            title="Guia Completo de Funcionalidades"
+            className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              !navRailExpanded ? 'justify-center px-0' : ''
+            }`}
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            {navRailExpanded && <span className="truncate">Guia & Ajuda</span>}
+          </button>
+        </nav>
+
+        <div className="p-1.5 border-t border-[var(--twk-border)] shrink-0">
+          <button
+            onClick={() => setNavRailExpanded((v) => !v)}
+            title={navRailExpanded ? 'Recolher menu lateral' : 'Expandir menu lateral'}
+            className="w-full py-1.5 rounded-md text-[11px] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer"
+          >
+            {navRailExpanded ? '‹ Recolher' : '›'}
+          </button>
+        </div>
+      </aside>
+
+      {/* === RIGHT WORKSPACE COLUMN (Clean Header + Tabs + Active View) === */}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      {/* === TOP HEADER BAR (Clean & airy — Astrodienst clarity) === */}
+      <header className="no-print h-11 px-3 border-b border-[var(--twk-border)] bg-[var(--twk-surface)] flex items-center justify-between gap-2 shrink-0">
+        {/* Left: Compact mobile nav (desktop uses left sidebar rail) */}
         <div className="flex items-center gap-2 min-w-0">
           <button
             onClick={() => setMainMode('chart')}
-            className="flex items-center gap-2 pr-2 border-r border-[var(--twk-border)] cursor-pointer shrink-0"
+            className="flex md:hidden items-center gap-1.5 pr-2 border-r border-[var(--twk-border)] cursor-pointer shrink-0"
           >
-            <img src={`${import.meta.env.BASE_URL}twk-icon.svg`} alt="TWK" className="w-7 h-7 rounded-md" />
-            <div className="text-left hidden sm:block leading-tight">
-              <div className="text-xs font-bold tracking-widest text-[var(--twk-gold)]">TWK</div>
-              <div className="text-[9.5px] text-[var(--twk-text-muted)] tracking-wide">Three Wise Kings</div>
-            </div>
+            <img src={`${import.meta.env.BASE_URL}twk-icon.svg`} alt="TWK" className="w-6 h-6 rounded-md" />
           </button>
 
-          {/* Navigation pills */}
-          <nav className="flex items-center gap-1 overflow-x-auto">
+          <nav className="flex md:hidden items-center gap-1 overflow-x-auto">
             {(
               [
                 ['chart', 'Mapa', Compass],
                 ['solar_return', 'Rev. Solar', Orbit],
-                ['fixed_stars', `Estrelas (${fixedStars.length})`, Star],
-                ['timeline', 'Linha do Tempo', CalendarClock],
+                ['fixed_stars', 'Estrelas', Star],
+                ['timeline', 'Tempo', CalendarClock],
                 ['electional', 'Eleições', Sparkles],
                 ['mundane', 'Mundana', Globe],
                 ['medical', 'Medicina', HeartPulse],
@@ -583,17 +669,36 @@ export default function App() {
               <button
                 key={mode}
                 onClick={() => setMainMode(mode)}
-                className={`px-2 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                title={label}
+                className={`p-1.5 rounded-md text-xs cursor-pointer ${
                   mainMode === mode
                     ? 'bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] border border-[var(--twk-gold)]/40'
-                    : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] hover:bg-[var(--twk-surface-2)]'
+                    : 'text-[var(--twk-text-muted)]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">{label}</span>
               </button>
             ))}
           </nav>
+
+          {/* Desktop subtle breadcrumb of current view */}
+          <div className="hidden md:flex items-center gap-2 text-xs text-[var(--twk-text-muted)] min-w-0">
+            <span className="font-semibold text-[var(--twk-text)] truncate">
+              {mainMode === 'chart'
+                ? primaryChart.input.name
+                : mainMode === 'solar_return'
+                  ? 'Revolução Solar Automática'
+                  : mainMode === 'fixed_stars'
+                    ? `Estrelas Fixas (${fixedStars.length})`
+                    : mainMode === 'timeline'
+                      ? 'Linha do Tempo & Eclipses'
+                      : mainMode === 'electional'
+                        ? 'Buscador Elecional'
+                        : mainMode === 'mundane'
+                          ? 'Astrologia Mundana (Bonatti)'
+                          : 'Astrologia Medicinal Tradicional'}
+            </span>
+          </div>
         </div>
 
         {/* Center/Right: House System Quick Switch (Placidus / Regiomontanus highlighted) + Tools */}
@@ -733,24 +838,21 @@ export default function App() {
             )}
           </button>
 
-          {/* Historical Database (Personalities & Events) */}
+          {/* Mobile-only Historical & Guide buttons (desktop has them in left rail) */}
           <button
             onClick={() => setShowHistoricalModal(true)}
             title="Acervo Histórico de Personalidades Famosas e Eventos"
-            className="px-2 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)] text-xs flex items-center gap-1 cursor-pointer"
+            className="flex md:hidden p-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] cursor-pointer"
           >
-            <BookMarked className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xl:inline">Acervo</span>
+            <BookMarked className="w-4 h-4 shrink-0" />
           </button>
 
-          {/* Complete Features Guide / Help Manual */}
           <button
             onClick={() => setShowHelpModal(true)}
             title="Guia completo de funcionalidades e explicações do TWK"
-            className="px-2 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)] text-xs flex items-center gap-1 cursor-pointer"
+            className="flex md:hidden p-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] cursor-pointer"
           >
-            <BookOpen className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden md:inline">Guia</span>
+            <BookOpen className="w-4 h-4 shrink-0" />
           </button>
 
           {/* Settings */}
@@ -1092,6 +1194,7 @@ export default function App() {
                       quaternaryLabel={activeTab.quaternaryLabel}
                       selection={selection}
                       onSelect={setSelection}
+                      onUpdateSettings={handleUpdateSettings}
                       theme={theme}
                       sidebarCollapsed={sidebarCollapsed}
                       onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
@@ -1326,6 +1429,7 @@ export default function App() {
           onSaveToAccount={handleSaveInputToAccount}
         />
       )}
+      </div>
     </div>
   );
 }

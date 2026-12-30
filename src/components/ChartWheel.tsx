@@ -11,8 +11,10 @@ import type {
   AspectData,
   CalculatedChart,
   ChartInput,
+  ChartSettings,
   FixedStarConjunction,
   PlanetData,
+  PlanetId,
 } from '../engine/types';
 
 export interface WheelSelection {
@@ -30,6 +32,7 @@ interface ChartWheelProps {
   quaternaryLabel?: string;
   selection: WheelSelection | null;
   onSelect: (sel: WheelSelection | null) => void;
+  onUpdateSettings?: (patch: Partial<ChartSettings>) => void;
   theme: 'dark' | 'light';
   sidebarCollapsed?: boolean;
   onToggleSidebar?: () => void;
@@ -101,6 +104,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   quaternaryLabel,
   selection,
   onSelect,
+  onUpdateSettings,
   theme,
   sidebarCollapsed = false,
   onToggleSidebar,
@@ -110,6 +114,18 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState<number>(1);
+  const [showLayersMenu, setShowLayersMenu] = useState<boolean>(false);
+
+  const showHouses = chart.settings.showHousesOnWheel !== false;
+  const showAspects = chart.settings.showAspectsOnWheel !== false;
+  const hiddenPlanetSet = useMemo(
+    () => new Set<PlanetId>(chart.settings.hiddenPlanetIds ?? []),
+    [chart.settings.hiddenPlanetIds]
+  );
+  const visiblePartIds = useMemo(
+    () => chart.settings.visiblePartIds ?? ['fortune', 'spirit'],
+    [chart.settings.visiblePartIds]
+  );
 
   // Ctrl key locks the outer zodiac ring stationary so planets & houses move inside a fixed zodiac!
   const [lockedAscLon, setLockedAscLon] = useState<number | null>(null);
@@ -398,13 +414,14 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     [theme]
   );
 
-  // Planets spread on primary ring with generous angular clearance so discs, glyphs & degree labels never collide
+  // Planets spread on primary ring (filtering any hidden planets selected in Camadas)
   const placedPlanets = useMemo(() => {
+    const visible = chart.planets.filter((p) => !hiddenPlanetSet.has(p.id));
     return spreadAngles(
-      chart.planets.map((p) => ({ rawLon: p.position.longitude, planet: p })),
+      visible.map((p) => ({ rawLon: p.position.longitude, planet: p })),
       isMultiWheel ? 15.0 : 13.5
     );
-  }, [chart.planets, isMultiWheel]);
+  }, [chart.planets, hiddenPlanetSet, isMultiWheel]);
 
   const placedSecondaryPlanets = useMemo(() => {
     if (!secondaryChart) return [];
@@ -432,14 +449,13 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
 
   const keyParts = useMemo(() => {
     if (!chart.settings.showLotsOnWheel) return [];
-    const list = chart.parts.filter(
-      (p) => p.definition.id === 'fortune' || p.definition.id === 'spirit'
-    );
+    const allowed = new Set(visiblePartIds);
+    const list = chart.parts.filter((p) => allowed.has(p.definition.id));
     return spreadAngles(
       list.map((part) => ({ rawLon: part.position.longitude, part })),
-      13.0
+      list.length > 5 ? 11.0 : 13.0
     );
-  }, [chart.parts, chart.settings.showLotsOnWheel]);
+  }, [chart.parts, chart.settings.showLotsOnWheel, visiblePartIds]);
 
   const conjByStarId = useMemo(() => {
     const map = new Map<string, FixedStarConjunction[]>();
@@ -725,8 +741,264 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
         </div>
       )}
 
-      {/* Floating zoom, fullscreen-stage & export controls */}
-      <div className="no-print absolute top-1.5 right-1.5 z-10 flex items-center gap-1">
+      {/* Floating Layers, Zoom, Expand & Export Controls */}
+      <div className="no-print absolute top-1.5 right-1.5 z-20 flex items-center gap-1">
+        {onUpdateSettings && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowLayersMenu((v) => !v)}
+              title="Mostrar/ocultar planetas, partes árabes, casas, aspectos e estrelas fixas"
+              className={`px-2 py-0.5 text-[11px] rounded border transition-colors cursor-pointer font-medium ${
+                showLayersMenu
+                  ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)]'
+                  : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)]'
+              }`}
+            >
+              👁 Camadas
+            </button>
+
+            {showLayersMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-20"
+                  onClick={() => setShowLayersMenu(false)}
+                />
+                <div className="absolute right-0 top-full mt-1.5 w-72 rounded-xl twk-card shadow-2xl z-30 p-3 space-y-2.5 text-[11px] max-h-[80vh] overflow-y-auto">
+                  <div className="flex items-center justify-between border-b border-[var(--twk-border-subtle)] pb-1.5">
+                    <span className="font-semibold text-[var(--twk-gold)] text-xs">
+                      Camadas Visuais do Mapa
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowLayersMenu(false)}
+                      className="text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {/* General toggles */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showHouses}
+                        onChange={(e) =>
+                          onUpdateSettings({ showHousesOnWheel: e.target.checked })
+                        }
+                      />
+                      Casas & Cúspides
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={showAspects}
+                        onChange={(e) =>
+                          onUpdateSettings({ showAspectsOnWheel: e.target.checked })
+                        }
+                      />
+                      Aspectos
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={chart.settings.showTermsRing}
+                        onChange={(e) =>
+                          onUpdateSettings({ showTermsRing: e.target.checked })
+                        }
+                      />
+                      Anel de Termos
+                    </label>
+                    <label className="flex items-center gap-1.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={chart.settings.showLotsOnWheel}
+                        onChange={(e) =>
+                          onUpdateSettings({ showLotsOnWheel: e.target.checked })
+                        }
+                      />
+                      Partes na Roda
+                    </label>
+                  </div>
+
+                  {/* Fixed Stars 3-state selector */}
+                  <div className="pt-1.5 border-t border-[var(--twk-border-subtle)] space-y-1">
+                    <div className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)] font-semibold">
+                      Estrelas Fixas ({chart.fixedStarPositions.length})
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          {
+                            id: 'none',
+                            label: 'Ocultas',
+                            active:
+                              !chart.settings.showFixedStarsInConjunction &&
+                              !chart.settings.showAllFixedStars,
+                            patch: {
+                              showFixedStarsInConjunction: false,
+                              showAllFixedStars: false,
+                            },
+                          },
+                          {
+                            id: 'conj',
+                            label: 'Conjunção',
+                            active:
+                              chart.settings.showFixedStarsInConjunction &&
+                              !chart.settings.showAllFixedStars,
+                            patch: {
+                              showFixedStarsInConjunction: true,
+                              showAllFixedStars: false,
+                            },
+                          },
+                          {
+                            id: 'all',
+                            label: 'Todas',
+                            active: chart.settings.showAllFixedStars,
+                            patch: {
+                              showFixedStarsInConjunction: true,
+                              showAllFixedStars: true,
+                            },
+                          },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateSettings(opt.patch)}
+                          className={`py-1 rounded border text-[10.5px] cursor-pointer ${
+                            opt.active
+                              ? 'border-[var(--twk-gold)] bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-semibold'
+                              : 'border-[var(--twk-border)] bg-[var(--twk-surface)] text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Planets individual visibility */}
+                  <div className="pt-1.5 border-t border-[var(--twk-border-subtle)] space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)] font-semibold">
+                        Planetas na Roda
+                      </span>
+                      <div className="flex gap-2 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => onUpdateSettings({ hiddenPlanetIds: [] })}
+                          className="text-[var(--twk-gold)] hover:underline cursor-pointer"
+                        >
+                          Todos
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateSettings({
+                              hiddenPlanetIds: chart.planets.map((p) => p.id),
+                            })
+                          }
+                          className="text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] cursor-pointer"
+                        >
+                          Nenhum
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {chart.planets.map((p) => {
+                        const visible = !hiddenPlanetSet.has(p.id);
+                        return (
+                          <label
+                            key={p.id}
+                            className="flex items-center gap-1.5 cursor-pointer py-0.5"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={visible}
+                              onChange={(e) => {
+                                const cur = new Set<PlanetId>(
+                                  chart.settings.hiddenPlanetIds ?? []
+                                );
+                                if (e.target.checked) cur.delete(p.id);
+                                else cur.add(p.id);
+                                onUpdateSettings({ hiddenPlanetIds: Array.from(cur) });
+                              }}
+                            />
+                            <span style={{ color: PLANETS[p.id].color }}>{p.glyph}</span>
+                            <span className="truncate">{p.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Arabic Parts selector */}
+                  {chart.settings.showLotsOnWheel && (
+                    <div className="pt-1.5 border-t border-[var(--twk-border-subtle)] space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] uppercase tracking-wider text-[var(--twk-text-muted)] font-semibold">
+                          Partes Árabes ({visiblePartIds.length})
+                        </span>
+                        <div className="flex gap-2 text-[10px]">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({
+                                visiblePartIds: ['fortune', 'spirit'],
+                              })
+                            }
+                            className="text-[var(--twk-gold)] hover:underline cursor-pointer"
+                          >
+                            Padrão
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateSettings({
+                                visiblePartIds: chart.parts.map((x) => x.definition.id),
+                              })
+                            }
+                            className="text-[var(--twk-text-muted)] hover:text-[var(--twk-text)] cursor-pointer"
+                          >
+                            Todas
+                          </button>
+                        </div>
+                      </div>
+                      <div className="max-h-36 overflow-y-auto space-y-0.5 pr-1">
+                        {chart.parts.map((pt) => {
+                          const checked = visiblePartIds.includes(pt.definition.id);
+                          return (
+                            <label
+                              key={pt.definition.id}
+                              className="flex items-center gap-1.5 cursor-pointer py-0.5 text-[10.5px]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const next = new Set(visiblePartIds);
+                                  if (e.target.checked) next.add(pt.definition.id);
+                                  else next.delete(pt.definition.id);
+                                  onUpdateSettings({ visiblePartIds: Array.from(next) });
+                                }}
+                              />
+                              <span className="truncate">{pt.definition.name}</span>
+                              <span className="ml-auto font-mono-deg text-[9.5px] text-[var(--twk-text-muted)] shrink-0">
+                                {pt.position.deg}°{SIGNS[pt.position.signIndex].glyph}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <div className="flex items-center rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] overflow-hidden text-[11px]">
           <button
             onClick={() => setZoom((z) => Math.max(0.85, Math.round((z - 0.15) * 100) / 100))}
@@ -953,12 +1225,15 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
 
           {/* House rings (with dedicated inner Roman numeral band so numerals never touch planets or parts) */}
           <circle cx={cx} cy={cy} r={rTermsInner} fill={palette.bg} stroke={palette.line} strokeWidth={1.2} />
-          <circle cx={cx} cy={cy} r={rHouseNumOuter} fill={palette.ringBg} stroke={palette.lineSubtle} strokeWidth={0.9} opacity={0.6} />
+          {showHouses && (
+            <circle cx={cx} cy={cy} r={rHouseNumOuter} fill={palette.ringBg} stroke={palette.lineSubtle} strokeWidth={0.9} opacity={0.6} />
+          )}
           <circle cx={cx} cy={cy} r={rHouseInner} fill={palette.innerBg} stroke={palette.line} strokeWidth={1.2} />
 
-          {/* House Cusp Lines & Roman Numerals */}
+          {/* House Cusp Lines & Roman Numerals (toggleable via Camadas) */}
           {chart.cusps.map((cusp, idx) => {
             const isAngle = idx === 0 || idx === 3 || idx === 6 || idx === 9;
+            if (!showHouses && !isAngle) return null;
             const angle = lonToSvgAngle(cusp.position.longitude, ascLon);
             const pInner = polar(cx, cy, rHouseInner, angle);
             const pOuter = polar(cx, cy, isAngle ? rOuter + 8 : rTermsInner, angle);
@@ -976,26 +1251,30 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                 className="cursor-pointer"
                 onClick={() => onSelect({ kind: 'cusp', id: `cusp-${cusp.house}` })}
               >
-                <line
-                  x1={pInner.x}
-                  y1={pInner.y}
-                  x2={pOuter.x}
-                  y2={pOuter.y}
-                  stroke={isSelected ? '#f7d174' : isAngle ? palette.axis : palette.line}
-                  strokeWidth={isAngle ? 2.1 : 0.95}
-                  opacity={isAngle ? 0.98 : 0.78}
-                />
-                <text
-                  x={numPos.x}
-                  y={numPos.y}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={11}
-                  fill={isSelected ? palette.axis : palette.muted}
-                  fontWeight={isAngle ? 700 : 600}
-                >
-                  {ROMAN[idx]}
-                </text>
+                {showHouses && (
+                  <>
+                    <line
+                      x1={pInner.x}
+                      y1={pInner.y}
+                      x2={pOuter.x}
+                      y2={pOuter.y}
+                      stroke={isSelected ? '#f7d174' : isAngle ? palette.axis : palette.line}
+                      strokeWidth={isAngle ? 2.1 : 0.95}
+                      opacity={isAngle ? 0.98 : 0.78}
+                    />
+                    <text
+                      x={numPos.x}
+                      y={numPos.y}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={11}
+                      fill={isSelected ? palette.axis : palette.muted}
+                      fontWeight={isAngle ? 700 : 600}
+                    >
+                      {ROMAN[idx]}
+                    </text>
+                  </>
+                )}
                 {isAngle && (() => {
                   const lbl = idx === 0 ? 'AC' : idx === 3 ? 'IC' : idx === 6 ? 'DC' : 'MC';
                   const lblPos = polar(cx, cy, rAngleBadge, angle);
@@ -1050,40 +1329,48 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             );
           })}
 
-          {/* Ptolemaic Aspect Lines */}
-          <g>
-            {chart.aspects.map((asp) => {
-              const lonA = planetLonMap.get(asp.pointA);
-              const lonB = planetLonMap.get(asp.pointB);
-              if (lonA === undefined || lonB === undefined || asp.type === 'conjunction') return null;
+          {/* Ptolemaic Aspect Lines (toggleable via Camadas & respects hidden planets) */}
+          {showAspects && (
+            <g>
+              {chart.aspects.map((asp) => {
+                if (
+                  hiddenPlanetSet.has(asp.pointA as PlanetId) ||
+                  hiddenPlanetSet.has(asp.pointB as PlanetId)
+                ) {
+                  return null;
+                }
+                const lonA = planetLonMap.get(asp.pointA);
+                const lonB = planetLonMap.get(asp.pointB);
+                if (lonA === undefined || lonB === undefined || asp.type === 'conjunction') return null;
 
-              const pA = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(lonA, ascLon));
-              const pB = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(lonB, ascLon));
-              const def = ASPECT_DEFS[asp.type];
-              const highlighted = isAspectHighlighted(asp);
-              const isExactSel = selection?.kind === 'aspect' && selection.id === asp.id;
+                const pA = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(lonA, ascLon));
+                const pB = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(lonB, ascLon));
+                const def = ASPECT_DEFS[asp.type];
+                const highlighted = isAspectHighlighted(asp);
+                const isExactSel = selection?.kind === 'aspect' && selection.id === asp.id;
 
-              return (
-                <line
-                  key={asp.id}
-                  x1={pA.x}
-                  y1={pA.y}
-                  x2={pB.x}
-                  y2={pB.y}
-                  stroke={def.color}
-                  strokeWidth={isExactSel ? 2.8 : highlighted ? 1.5 + asp.exactness * 1.1 : 0.8}
-                  strokeDasharray={asp.applying === false ? '5 3.5' : undefined}
-                  opacity={selection ? (highlighted ? 0.98 : 0.14) : 0.55 + asp.exactness * 0.42}
-                  className="cursor-pointer transition-opacity"
-                  onClick={() => onSelect({ kind: 'aspect', id: asp.id })}
-                >
-                  <title>
-                    {`${asp.labelA} ${def.namePt} ${asp.labelB} (orbe ${asp.orb.toFixed(2)}°)${asp.applying ? ' · Aplicativo' : asp.applying === false ? ' · Separativo' : ''}`}
-                  </title>
-                </line>
-              );
-            })}
-          </g>
+                return (
+                  <line
+                    key={asp.id}
+                    x1={pA.x}
+                    y1={pA.y}
+                    x2={pB.x}
+                    y2={pB.y}
+                    stroke={def.color}
+                    strokeWidth={isExactSel ? 2.8 : highlighted ? 1.5 + asp.exactness * 1.1 : 0.8}
+                    strokeDasharray={asp.applying === false ? '5 3.5' : undefined}
+                    opacity={selection ? (highlighted ? 0.98 : 0.14) : 0.55 + asp.exactness * 0.42}
+                    className="cursor-pointer transition-opacity"
+                    onClick={() => onSelect({ kind: 'aspect', id: asp.id })}
+                  >
+                    <title>
+                      {`${asp.labelA} ${def.namePt} ${asp.labelB} (orbe ${asp.orb.toFixed(2)}°)${asp.applying ? ' · Aplicativo' : asp.applying === false ? ' · Separativo' : ''}`}
+                    </title>
+                  </line>
+                );
+              })}
+            </g>
+          )}
 
           {/* Optional Multi-Wheel outer planet rings */}
           {secondaryChart && renderOuterPlanetRing(placedSecondaryPlanets, rSecondaryRing, '#5eb5f7')}
@@ -1216,38 +1503,62 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             );
           })}
 
-          {/* Key Arabic Parts on wheel (Fortuna & Spirit) — cleanly separated track */}
-          {keyParts.map(({ displayLon, part }) => {
+          {/* Arabic Parts on wheel (Fortuna, Spirit & any selected Parts in Camadas!) */}
+          {keyParts.map(({ rawLon, displayLon, part }) => {
+            const exactA = lonToSvgAngle(rawLon, ascLon);
             const a = lonToSvgAngle(displayLon, ascLon);
             const pos = polar(cx, cy, rPartTrack, a);
-            const isFortune = part.definition.id === 'fortune';
-            const selected = selection?.kind === 'part' && selection.id === part.definition.id;
+            const tickOut = polar(cx, cy, rHouseNumOuter + 5, exactA);
+            const tickIn = polar(cx, cy, rHouseNumOuter, exactA);
+            const id = part.definition.id;
+            const isFortune = id === 'fortune';
+            const isSpirit = id === 'spirit';
+            const glyph = isFortune ? '⊗' : isSpirit ? '⊕' : '◇';
+            const col = isFortune ? palette.axis : isSpirit ? '#88b4f5' : '#94d6b5';
+            const selected = selection?.kind === 'part' && selection.id === id;
+            const shortCode = isFortune
+              ? 'PF'
+              : isSpirit
+                ? 'PE'
+                : part.definition.name
+                    .replace(/^Parte\s+(d[ao]s?\s+)?/i, '')
+                    .slice(0, 3)
+                    .toUpperCase();
             return (
               <g
-                key={part.definition.id}
+                key={id}
                 className="cursor-pointer"
-                onClick={() => onSelect({ kind: 'part', id: part.definition.id })}
+                onClick={() => onSelect({ kind: 'part', id })}
               >
+                <line
+                  x1={tickOut.x}
+                  y1={tickOut.y}
+                  x2={tickIn.x}
+                  y2={tickIn.y}
+                  stroke={col}
+                  strokeWidth={1.2}
+                  opacity={0.75}
+                />
                 <circle
                   cx={pos.x}
                   cy={pos.y}
-                  r={selected ? 12 : 10}
+                  r={selected ? 13 : 11}
                   fill={palette.bg}
-                  stroke={selected ? palette.axis : palette.lineSubtle}
-                  strokeWidth={selected ? 1.5 : 0.7}
-                  opacity={0.94}
+                  stroke={selected ? palette.axis : col}
+                  strokeWidth={selected ? 1.8 : 0.9}
+                  opacity={0.96}
                 />
                 <text
                   x={pos.x}
                   y={pos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={16}
-                  fontFamily={SYMBOL_FONT}
-                  fill={isFortune ? palette.axis : '#9cb4e8'}
+                  fontSize={isFortune || isSpirit ? 15 : 9}
+                  fontFamily={isFortune || isSpirit ? SYMBOL_FONT : undefined}
+                  fill={col}
                   fontWeight={700}
                 >
-                  {isFortune ? '⊗' : '⊕'}
+                  {isFortune || isSpirit ? glyph : shortCode}
                 </text>
                 <title>{`${part.definition.name}: ${part.position.formatted} (Casa ${part.house})`}</title>
               </g>

@@ -10,7 +10,12 @@ import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, DEFAULT_TEMPERAMENT_CONFIG, TERM
 import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
 import { scanElectionalWindows } from '../elections';
 import { getSwissEph } from '../ephemeris';
-import { computeFixedStarConjunctions, computeProportionalStarOrb } from '../fixedStars';
+import {
+  computeFixedStarConjunctions,
+  computeProportionalStarOrb,
+  findDuplicateStar,
+  mergeUniqueStars,
+} from '../fixedStars';
 import { formatFixedStarPosition, norm360, parseZodiacString, signedAngleDiff, toZodiacPosition } from '../math';
 import { computeMedicalAstrology, ZODIAC_MELOTHESIA } from '../medical';
 import {
@@ -693,16 +698,33 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     const sirius = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Sirius')!;
     const terebellum = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Terebellum')!;
     const spica = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Spica')!;
+    const copula = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Copula')!;
+    const spiculum = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Spiculum')!;
 
+    expect(DEFAULT_FIXED_STARS).toHaveLength(110);
     expect(terebellum).toBeDefined();
     expect(terebellum.starId).toBe('ω');
     expect(terebellum.constelacao).toBe('Sagittarius');
     expect(sirius.grauDeOrbe).toBe(2.5);
     expect(terebellum.grauDeOrbe).toBe(0.75);
+    // Objects fainter than Terebellum (+4.70) are clamped to the 0.75° floor!
+    expect(copula.grauDeOrbe).toBe(0.75);
+    expect(spiculum.grauDeOrbe).toBe(0.75);
     expect(spica.grauDeOrbe).toBeGreaterThan(0.75);
     expect(spica.grauDeOrbe).toBeLessThan(2.5);
     expect(computeProportionalStarOrb(sirius.magnitude!)).toBe(2.5);
     expect(computeProportionalStarOrb(terebellum.magnitude!)).toBe(0.75);
+    expect(computeProportionalStarOrb(8.4)).toBe(0.75);
+
+    // Duplicate detection prevents adding the same star twice (name or Id + Constellation)
+    expect(findDuplicateStar({ nome: 'SIRIUS', starId: 'α', constelacao: 'Canis Major' }, DEFAULT_FIXED_STARS)).toBeDefined();
+    expect(findDuplicateStar({ nome: 'Outro Nome', starId: 'α', constelacao: 'Virgo' }, DEFAULT_FIXED_STARS)?.nome).toBe('Spica');
+    const dedup = mergeUniqueStars(DEFAULT_FIXED_STARS, [
+      { ...sirius, id: 'dup-1' },
+      { id: 'new-1', nome: 'Estrela Teste Nova', starId: 'Z99', constelacao: 'Lyra', posicao: "Ari 1°00'", grauDeOrbe: 1.0 },
+    ]);
+    expect(dedup.addedCount).toBe(1);
+    expect(dedup.skippedCount).toBe(1);
 
     // CSV & XLSX round-trip preserves Magnitude column
     const csvWithMag = fixedStarsToCsv([sirius, terebellum]);

@@ -110,6 +110,10 @@ export interface ChartSettings {
   showFacesRing: boolean;
   showAntiscia: boolean;
   showLotsOnWheel: boolean;
+  visiblePartIds?: string[]; // which Arabic Parts to display on the wheel (defaults to ['fortune', 'spirit'])
+  showHousesOnWheel?: boolean; // toggle house cusps & Roman numerals (Aspectarian-style)
+  showAspectsOnWheel?: boolean; // toggle Ptolemaic aspect lines
+  hiddenPlanetIds?: PlanetId[]; // toggle individual planets visible/hidden on wheel
   chartStyle: 'circular' | 'square';
   presetId: TraditionPresetId;
   temperamentConfig: TemperamentConfig;

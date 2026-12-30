@@ -41,6 +41,7 @@ import type {
   WorkspaceTab,
   ZodiacalReleasingPeriod,
 } from '../engine/types';
+import { AspectGrid } from './AspectGrid';
 import type { WheelSelection } from './ChartWheel';
 import { ComparisonSidebarPanel } from './ComparisonSidebarPanel';
 import { shiftChartMinutes, shiftChartSeconds } from './TimeScrubber';
@@ -1253,6 +1254,9 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
         {/* === TAB 3: ASPECTS, ANTISCIA & HORARY === */}
         {tab === 'aspects' && (
           <div className="space-y-3">
+            {/* Classic Astrodienst / astro.com Triangular Aspect Grid */}
+            <AspectGrid chart={chart} selection={selection} onSelect={onSelect} />
+
             {/* Horary Dynamics */}
             <div className="twk-panel rounded-lg p-2.5">
               <div className="text-[10px] uppercase tracking-wider text-[var(--twk-gold)] mb-1.5">

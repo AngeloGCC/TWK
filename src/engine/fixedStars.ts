@@ -34,9 +34,11 @@ export interface EvaluatedFixedStar {
 }
 
 /**
- * Finds the apparent visual magnitude bounds of the current fixed-star catalog.
- * Brightest anchor is Sirius (-1.46, or brighter if present) -> 2.50°.
- * Faintest anchor is the dimmest star in the catalog (Terebellum +4.70 by default) -> 0.75°.
+ * Finds the apparent visual magnitude bounds for proportional orb scaling.
+ * Anchor brightest: Sirius (-1.46) -> 2.50°.
+ * Anchor faintest: Terebellum (ω Sagittarii, +4.70) -> 0.75°.
+ * Objects fainter than Terebellum (e.g., Copula 8.40, Spiculum 6.00, Facies 5.10)
+ * are clamped to the 0.75° floor so intermediate star orbs remain balanced.
  */
 export function getCatalogMagnitudeBounds(stars: FixedStarEntry[]): {
   minMag: number;
@@ -51,16 +53,15 @@ export function getCatalogMagnitudeBounds(stars: FixedStarEntry[]): {
   }
 
   const catalogMin = Math.min(...mags);
-  const catalogMax = Math.max(...mags);
   const minMag = Math.min(SIRIUS_MAGNITUDE, catalogMin);
-  const maxMag = catalogMax > minMag + 0.05 ? catalogMax : TEREBELLUM_MAGNITUDE;
-  return { minMag, maxMag };
+  // Clamp faintest anchor at Terebellum (+4.70) so deep-sky objects stay at 0.75°
+  return { minMag, maxMag: TEREBELLUM_MAGNITUDE };
 }
 
 /**
  * Proportional fixed-star orb from apparent visual magnitude (mv):
- * - Sirius (brightest, minMag ≈ -1.46) -> 2.50°
- * - Dimmest star in catalog (Terebellum by default, maxMag ≈ +4.70) -> 0.75°
+ * - Sirius (brightest, -1.46) -> 2.50°
+ * - Terebellum (+4.70) or fainter -> clamped at 0.75°
  * - Intermediate stars scale linearly between 0.75° and 2.50°.
  */
 export function computeProportionalStarOrb(
@@ -69,11 +70,82 @@ export function computeProportionalStarOrb(
   maxMag = TEREBELLUM_MAGNITUDE
 ): number {
   if (!Number.isFinite(magnitude)) return 1.5;
-  const span = maxMag - minMag;
+  const clampedMax = Math.min(maxMag, TEREBELLUM_MAGNITUDE);
+  if (magnitude >= clampedMax) return MIN_STAR_ORB;
+  if (magnitude <= minMag) return MAX_STAR_ORB;
+  const span = clampedMax - minMag;
   if (span <= 1e-6) return MAX_STAR_ORB;
-  const ratio = Math.max(0, Math.min(1, (maxMag - magnitude) / span));
+  const ratio = Math.max(0, Math.min(1, (clampedMax - magnitude) / span));
   const orb = MIN_STAR_ORB + ratio * (MAX_STAR_ORB - MIN_STAR_ORB);
   return Math.round(orb * 100) / 100;
+}
+
+/** Normalizes a star name for duplicate detection (ignores accents, case, parenthetical aliases, punctuation). */
+export function normalizeStarKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/\(.*?\)/g, '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+/** Normalizes a Bayer/Messier/Flamsteed star ID preserving Greek letters and digits. */
+function normalizeStarId(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '');
+}
+
+/** Checks whether `candidate` duplicates any star already present in `existing`. */
+export function findDuplicateStar(
+  candidate: Pick<FixedStarEntry, 'nome' | 'starId' | 'constelacao'>,
+  existing: FixedStarEntry[],
+  ignoreId?: string
+): FixedStarEntry | undefined {
+  const candName = normalizeStarKey(candidate.nome);
+  const candId = normalizeStarId(candidate.starId || '');
+  const candConst = normalizeStarKey(candidate.constelacao || '');
+
+  return existing.find((s) => {
+    if (ignoreId && s.id === ignoreId) return false;
+    const sName = normalizeStarKey(s.nome);
+    if (candName && sName && candName === sName) return true;
+    const sId = normalizeStarId(s.starId || '');
+    const sConst = normalizeStarKey(s.constelacao || '');
+    if (
+      candId &&
+      candId !== '★' &&
+      candConst &&
+      sId &&
+      sConst &&
+      candId === sId &&
+      candConst === sConst
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+/** Deduplicates a star list, keeping the first occurrence and reporting how many duplicates were skipped. */
+export function mergeUniqueStars(
+  existing: FixedStarEntry[],
+  incoming: FixedStarEntry[]
+): { merged: FixedStarEntry[]; addedCount: number; skippedCount: number } {
+  const merged = [...existing];
+  let addedCount = 0;
+  let skippedCount = 0;
+  for (const s of incoming) {
+    if (findDuplicateStar(s, merged)) {
+      skippedCount++;
+    } else {
+      merged.push(s);
+      addedCount++;
+    }
+  }
+  return { merged, addedCount, skippedCount };
 }
 
 /**

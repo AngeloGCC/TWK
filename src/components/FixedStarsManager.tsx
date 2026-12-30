@@ -3,8 +3,10 @@ import { DEFAULT_FIXED_STARS } from '../engine/constants';
 import {
   applyProportionalOrbsToStars,
   computeProportionalStarOrb,
+  findDuplicateStar,
   getCatalogMagnitudeBounds,
   MAX_STAR_ORB,
+  mergeUniqueStars,
   MIN_STAR_ORB,
 } from '../engine/fixedStars';
 import { formatFixedStarPosition, formatOrb, parseZodiacString } from '../engine/math';
@@ -113,6 +115,16 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
 
     if (!nome.trim()) {
       setErrorMsg('Informe o Nome da estrela fixa.');
+      return;
+    }
+    const duplicate = findDuplicateStar(
+      { nome: nome.trim(), starId: starId.trim() || '★', constelacao: constelacao.trim() || '—' },
+      stars
+    );
+    if (duplicate) {
+      setErrorMsg(
+        `Estrela duplicada: "${duplicate.nome}" (${duplicate.starId} · ${duplicate.constelacao}) já existe na tabela em ${duplicate.posicao}.`
+      );
       return;
     }
     const lon = parseZodiacString(posicao);
@@ -239,12 +251,17 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
       }
 
       if (importMode === 'replace') {
-        await onReplaceAllStars(applyProportionalOrbsToStars(imported, false));
-        setStatusMsg(`Tabela substituída com ${imported.length} estrelas importadas de ${file.name}.`);
+        const { merged, skippedCount } = mergeUniqueStars([], imported);
+        await onReplaceAllStars(applyProportionalOrbsToStars(merged, false));
+        setStatusMsg(
+          `Tabela substituída com ${merged.length} estrelas importadas de ${file.name}${skippedCount > 0 ? ` (${skippedCount} duplicata(s) ignorada(s))` : ''}.`
+        );
       } else {
-        const merged = applyProportionalOrbsToStars([...stars, ...imported], false);
-        await onReplaceAllStars(merged);
-        setStatusMsg(`${imported.length} estrelas adicionadas de ${file.name}.`);
+        const { merged, addedCount, skippedCount } = mergeUniqueStars(stars, imported);
+        await onReplaceAllStars(applyProportionalOrbsToStars(merged, false));
+        setStatusMsg(
+          `${addedCount} nova(s) estrela(s) adicionada(s) de ${file.name}${skippedCount > 0 ? ` (${skippedCount} duplicata(s) ignorada(s))` : ''}.`
+        );
       }
     } catch (err) {
       setErrorMsg(`Erro ao importar arquivo: ${err instanceof Error ? err.message : String(err)}`);
@@ -262,7 +279,7 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
             <span className="text-[var(--twk-gold)]">★</span> Tabela de Estrelas Fixas (Magnitude · Orbe Proporcional · CSV / XLSX)
           </h2>
           <p className="text-xs text-[var(--twk-text-muted)]">
-            Orbe padrão proporcional à <strong>magnitude aparente visual (mv)</strong>: Sirius (<strong>{magBounds.minMag.toFixed(2)} → {MAX_STAR_ORB.toFixed(2)}°</strong>) até {dimmestStarName} (<strong>{MIN_STAR_ORB.toFixed(2)}°</strong>). Em conjunções múltiplas, o TWK elege a <strong>estrela predominante</strong>.
+            Orbe padrão proporcional à <strong>magnitude aparente visual (mv)</strong>: Sirius (<strong>{magBounds.minMag.toFixed(2)} → {MAX_STAR_ORB.toFixed(2)}°</strong>) até Terebellum (<strong>+4.70 → {MIN_STAR_ORB.toFixed(2)}°</strong>; objetos mais fracos travados em {MIN_STAR_ORB.toFixed(2)}°). Em conjunções múltiplas, o TWK elege a <strong>estrela predominante</strong>.
           </p>
         </div>
 

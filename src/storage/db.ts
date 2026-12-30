@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS } from '../engine/constants';
-import { applyProportionalOrbsToStars } from '../engine/fixedStars';
+import { applyProportionalOrbsToStars, mergeUniqueStars } from '../engine/fixedStars';
 import type {
   AccountProfile,
   ArabicPartDefinition,
@@ -491,27 +491,10 @@ export async function listFixedStars(accountId: string): Promise<FixedStarEntry[
   const rows = await db.fixedStars.where('accountId').equals(accountId).toArray();
   const clean = rows.map(({ accountId: _acc, ...rest }) => rest);
 
-  // One-time seamless migration for existing local accounts created before Magnitude / Terebellum proportional orbs
-  const needsMigration =
-    clean.length > 0 &&
-    clean.every((s) => s.orbAuto === undefined) &&
-    clean.some((s) => s.nome.toLowerCase() === 'sirius') &&
-    !clean.some((s) => s.nome.toLowerCase() === 'terebellum');
-
-  if (needsMigration) {
-    const defaultByName = new Map(DEFAULT_FIXED_STARS.map((d) => [d.nome.toLowerCase(), d]));
-    const enriched: FixedStarEntry[] = clean.map((s) => {
-      const def = defaultByName.get(s.nome.toLowerCase());
-      return {
-        ...s,
-        magnitude: def?.magnitude ?? s.magnitude,
-        latitude: s.latitude ?? def?.latitude,
-        orbAuto: typeof (def?.magnitude ?? s.magnitude) === 'number',
-      };
-    });
-    const terebellum = DEFAULT_FIXED_STARS.find((d) => d.id === 'fs-terebellum');
-    if (terebellum) enriched.push({ ...terebellum });
-    const migrated = applyProportionalOrbsToStars(enriched, true);
+  // Seamless migration for existing local accounts to the 110-star default catalog (preserving any custom user stars without duplicating!)
+  if (clean.length > 0 && clean.length < 100 && clean.some((s) => s.nome.toLowerCase() === 'sirius')) {
+    const { merged } = mergeUniqueStars(DEFAULT_FIXED_STARS, clean);
+    const migrated = applyProportionalOrbsToStars(merged, true);
     return replaceFixedStars(accountId, migrated);
   }
 
