@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Baixar TWK — Three Wise Kings</title>
+    <meta
+      name="description"
+      content="Baixe ou instale o TWK (Three Wise Kings) — Software de Astrologia Ocidental Tradicional 100% offline para Windows, Linux, macOS, Android e iPhone/iPad."
+    />
+    <link rel="icon" type="image/svg+xml" href="./twk-icon.svg" />
+    <link rel="apple-touch-icon" href="./twk-icon.png" />
+    <meta name="theme-color" content="#0b0e14" />
+    <style>
+      :root {
+        --bg: #0b0e14;
+        --surface: #121722;
+        --surface-2: #181f2e;
+        --border: #263047;
+        --text: #e8ecf5;
+        --muted: #93a0b8;
+        --gold: #d4a853;
+        --gold-soft: rgba(212, 168, 83, 0.14);
+        --ok: #34d399;
+      }
+      @media (prefers-color-scheme: light) {
+        :root.auto-light {
+          --bg: #e6dfd0;
+          --surface: #efe9dc;
+          --surface-2: #e3dbca;
+          --border: #c2b69e;
+          --text: #2a251e;
+          --muted: #5a5144;
+          --gold: #8a6214;
+          --gold-soft: rgba(138, 98, 20, 0.14);
+          --ok: #166534;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: radial-gradient(circle at top center, rgba(212, 168, 83, 0.12), transparent 50%),
+          var(--bg);
+        color: var(--text);
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.5;
+      }
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 36px 20px 64px;
+      }
+      .hero {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 28px;
+        border-radius: 18px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .brand img {
+        width: 64px;
+        height: 64px;
+        border-radius: 14px;
+        border: 1px solid rgba(212, 168, 83, 0.45);
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.65rem;
+        letter-spacing: 0.02em;
+        color: var(--gold);
+      }
+      .subtitle {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 0.95rem;
+        max-width: 560px;
+      }
+      .hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        transition: opacity 0.15s, border-color 0.15s, transform 0.1s;
+      }
+      .btn:hover {
+        border-color: var(--gold);
+        transform: translateY(-1px);
+      }
+      .btn-primary {
+        background: var(--gold);
+        color: #0b0e14;
+        border-color: var(--gold);
+      }
+      .btn-primary:hover {
+        opacity: 0.92;
+      }
+      .detected-banner {
+        margin-top: 18px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        background: var(--gold-soft);
+        border: 1px solid rgba(212, 168, 83, 0.4);
+        font-size: 0.9rem;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+        gap: 16px;
+        margin-top: 24px;
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .card.recommended {
+        border-color: var(--gold);
+        box-shadow: 0 0 0 1px rgba(212, 168, 83, 0.28);
+      }
+      .card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 1.08rem;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .badge {
+        font-size: 0.7rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+        background: var(--gold-soft);
+        color: var(--gold);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .card p,
+      .card ol {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.87rem;
+      }
+      .card ol {
+        padding-left: 18px;
+      }
+      .card li + li {
+        margin-top: 4px;
+      }
+      .dl-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-top: auto;
+      }
+      .dl-meta {
+        font-size: 0.75rem;
+        color: var(--muted);
+      }
+      .section-title {
+        margin: 32px 0 8px;
+        font-size: 1.12rem;
+        color: var(--gold);
+      }
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 12px;
+      }
+      .feat {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        font-size: 0.85rem;
+      }
+      .feat strong {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--text);
+      }
+      .feat span {
+        color: var(--muted);
+      }
+      footer {
+        margin-top: 40px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+      footer a {
+        color: var(--gold);
+      }
+      .status-ok {
+        color: var(--ok);
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="container">
+      <section class="hero">
+        <div class="brand">
+          <img src="./twk-icon.png" alt="Ícone do TWK" />
+          <div>
+            <h1>TWK — Three Wise Kings</h1>
+            <p class="subtitle">
+              Astrologia Ocidental Tradicional <strong>100% offline</strong> com efemérides
+              Swiss Ephemeris embutidas e atlas de ~29 mil cidades.
+            </p>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button id="pwa-install-btn" class="btn btn-primary" style="display: none">
+            Instalar App Agora
+          </button>
+          <a href="./" class="btn btn-primary" id="open-web-btn">Abrir TWK Online</a>
+          <a
+            href="https://github.com/AngeloGCC/TWK/releases"
+            target="_blank"
+            rel="noopener"
+            class="btn"
+          >
+            GitHub Releases
+          </a>
+        </div>
+      </section>
+
+      <div class="detected-banner" id="detected-banner">
+        <span id="detected-text">Detectando seu sistema operacional...</span>
+        <span id="release-version" class="dl-meta">Verificando última versão...</span>
+      </div>
+
+      <section class="grid" id="platform-grid">
+        <!-- WINDOWS -->
+        <article class="card" data-os="windows">
+          <div class="card-header">
+            <h2>🪟 Windows</h2>
+            <span class="badge" style="display: none">Seu aparelho</span>
+          </div>
+          <p>Instalador desktop nativo (`.exe`) ou uso direto como app PWA offline.</p>
+          <div class="dl-list" id="win-downloads">
+            <a href="https://github.com/AngeloGCC/TWK/releases" target="_blank" rel="noopener" class="btn">
+              Ver instalador .exe
+            </a>
+          </div>
+          <span class="dl-meta">Alternativa rápida: abra no Chrome/Edge → ícone Instalar na barra de endereços.</span>
+        </article>
+
+        <!-- LINUX -->
+        <article class="card" data-os="linux">
+          <div class="card-header">
+            <h2>🐧 Linux</h2>
+            <span class="badge" style="display: none">Seu aparelho</span>
+          </div>
+          <p>Pacotes `.AppImage` (universal) e `.deb` (Ubuntu/Debian), além do PWA offline.</p>
+          <div class="dl-list" id="linux-downloads">
+            <a href="https://github.com/AngeloGCC/TWK/releases" target="_blank" rel="noopener" class="btn">
+              Ver .AppImage / .deb
+            </a>
+          </div>
+          <span class="dl-meta">Para AppImage: dê permissão com <code>chmod +x TWK*.AppImage</code>.</span>
+        </article>
+
+        <!-- MACOS -->
+        <article class="card" data-os="mac">
+          <div class="card-header">
+            <h2>🍎 macOS</h2>
+            <span class="badge" style="display: none">Seu aparelho</span>
+          </div>
+          <p>Imagem `.dmg` ou arquivo `.zip`, ou instalação direta pelo navegador (PWA).</p>
+          <div class="dl-list" id="mac-downloads">
+            <a href="https://github.com/AngeloGCC/TWK/releases" target="_blank" rel="noopener" class="btn">
+              Ver .dmg / .zip
+            </a>
+          </div>
+          <span class="dl-meta">Se o Gatekeeper avisar por app sem assinatura: clique com botão direito → Abrir.</span>
+        </article>
+
+        <!-- ANDROID -->
+        <article class="card" data-os="android">
+          <div class="card-header">
+            <h2>🤖 Android</h2>
+            <span class="badge" style="display: none">Seu aparelho</span>
+          </div>
+          <p>Instalação instantânea como aplicativo offline pela tela inicial (sem loja).</p>
+          <ol>
+            <li>Abra <a href="./" style="color: var(--gold)">TWK Online</a> no Chrome, Edge ou Brave.</li>
+            <li>Toque no menu <strong>⋮</strong> no canto superior direito.</li>
+            <li>Toque em <strong>Instalar aplicativo</strong> (ou <em>Adicionar à tela inicial</em>).</li>
+          </ol>
+          <div class="dl-list">
+            <a href="./" class="btn btn-primary">Abrir para Instalar no Android</a>
+          </div>
+        </article>
+
+        <!-- IOS / IPADOS -->
+        <article class="card" data-os="ios">
+          <div class="card-header">
+            <h2>📱 iPhone / iPad</h2>
+            <span class="badge" style="display: none">Seu aparelho</span>
+          </div>
+          <p>Instalação oficial gratuita via Safari (funciona em tela cheia e offline).</p>
+          <ol>
+            <li>Abra <a href="./" style="color: var(--gold)">TWK Online</a> no <strong>Safari</strong>.</li>
+            <li>Toque no ícone <strong>Compartilhar</strong> (quadrado com seta para cima).</li>
+            <li>Role e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+          </ol>
+          <div class="dl-list">
+            <a href="./" class="btn btn-primary">Abrir no Safari para Instalar</a>
+          </div>
+        </article>
+      </section>
+
+      <h2 class="section-title">Por que o TWK funciona 100% offline?</h2>
+      <div class="features">
+        <div class="feat">
+          <strong>Efemérides embutidas</strong>
+          <span>Swiss Ephemeris WASM gravado no dispositivo após a primeira abertura.</span>
+        </div>
+        <div class="feat">
+          <strong>~29 mil cidades offline</strong>
+          <span>Inclui todos os municípios do Brasil e cidades do mundo com fuso horário offline.</span>
+        </div>
+        <div class="feat">
+          <strong>Estrelas fixas + Orbes</strong>
+          <span>110+ estrelas pré-carregadas com cálculo automático proporcional e CSV/XLSX.</span>
+        </div>
+        <div class="feat">
+          <strong>Nuvem opcional</strong>
+          <span>Salve tudo localmente ou sincronize mapas e compartilhe por <code>@handle</code> no Supabase.</span>
+        </div>
+      </div>
+
+      <footer>
+        TWK — Three Wise Kings ·
+        <a href="./">Abrir o aplicativo</a> ·
+        <a href="https://github.com/AngeloGCC/TWK" target="_blank" rel="noopener">Repositório no GitHub</a>
+      </footer>
+    </main>
+
+    <script>
+      (function () {
+        // 1. OS detection & card highlighting
+        const ua = navigator.userAgent.toLowerCase();
+        const platform = (navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
+        let os = 'unknown';
+        let osLabel = 'seu dispositivo';
+        if (/iphone|ipad|ipod/.test(ua) || (platform.includes('mac') && navigator.maxTouchPoints > 1)) {
+          os = 'ios';
+          osLabel = 'iPhone / iPad';
+        } else if (/android/.test(ua)) {
+          os = 'android';
+          osLabel = 'Android';
+        } else if (platform.includes('win') || ua.includes('windows')) {
+          os = 'windows';
+          osLabel = 'Windows';
+        } else if (platform.includes('mac') || ua.includes('mac os')) {
+          os = 'mac';
+          osLabel = 'macOS';
+        } else if (platform.includes('linux') || ua.includes('linux')) {
+          os = 'linux';
+          osLabel = 'Linux';
+        }
+
+        const detText = document.getElementById('detected-text');
+        if (os !== 'unknown') {
+          detText.innerHTML = 'Sistema detectado: <strong>' + osLabel + '</strong> — destacamos a melhor opção abaixo.';
+          const card = document.querySelector('.card[data-os="' + os + '"]');
+          if (card) {
+            card.classList.add('recommended');
+            const badge = card.querySelector('.badge');
+            if (badge) badge.style.display = 'inline-block';
+          }
+        } else {
+          detText.textContent = 'Escolha abaixo seu sistema operacional ou instale como PWA offline.';
+        }
+
+        // 2. Live PWA install prompt button
+        let deferredPrompt = null;
+        const installBtn = document.getElementById('pwa-install-btn');
+        const openWebBtn = document.getElementById('open-web-btn');
+
+        window.addEventListener('beforeinstallprompt', (e) => {
+          e.preventDefault();
+          deferredPrompt = e;
+          installBtn.style.display = 'inline-flex';
+          openWebBtn.classList.remove('btn-primary');
+        });
+
+        installBtn.addEventListener('click', async () => {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          const choice = await deferredPrompt.userChoice;
+          if (choice.outcome === 'accepted') {
+            installBtn.textContent = 'Instalado!';
+            installBtn.disabled = true;
+          }
+          deferredPrompt = null;
+        });
+
+        // 3. Populate direct installer buttons from latest GitHub Release
+        function fmtSize(bytes) {
+          if (!bytes) return '';
+          return ' (' + (bytes / (1024 * 1024)).toFixed(1) + ' MB)';
+        }
+
+        function fillButtons(containerId, assets, emptyHint) {
+          const el = document.getElementById(containerId);
+          if (!el || assets.length === 0) {
+            if (el && emptyHint) {
+              el.innerHTML =
+                '<a href="https://github.com/AngeloGCC/TWK/releases" target="_blank" rel="noopener" class="btn">' +
+                emptyHint +
+                '</a>';
+            }
+            return;
+          }
+          el.innerHTML = assets
+            .map(
+              (a, i) =>
+                '<a href="' +
+                a.browser_download_url +
+                '" class="btn ' +
+                (i === 0 ? 'btn-primary' : '') +
+                '">Baixar ' +
+                a.name +
+                fmtSize(a.size) +
+                '</a>'
+            )
+            .join('');
+        }
+
+        fetch('https://api.github.com/repos/AngeloGCC/TWK/releases/latest')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rel) => {
+            const verEl = document.getElementById('release-version');
+            if (!rel || !Array.isArray(rel.assets) || rel.assets.length === 0) {
+              verEl.innerHTML = 'Nenhuma release desktop publicada ainda — use a instalação <span class="status-ok">PWA offline</span>!';
+              return;
+            }
+            verEl.innerHTML = 'Última release desktop: <strong style="color:var(--gold)">' + rel.tag_name + '</strong>';
+            const win = rel.assets.filter((a) => /\.exe$/i.test(a.name));
+            const linux = rel.assets.filter((a) => /\.(appimage|deb)$/i.test(a.name));
+            const mac = rel.assets.filter((a) => /\.(dmg|zip)$/i.test(a.name));
+            fillButtons('win-downloads', win, 'Ver no GitHub Releases');
+            fillButtons('linux-downloads', linux, 'Ver no GitHub Releases');
+            fillButtons('mac-downloads', mac, 'Ver no GitHub Releases');
+          })
+          .catch(() => {
+            const verEl = document.getElementById('release-version');
+            verEl.textContent = 'Use a instalação PWA offline ou acesse o GitHub Releases.';
+          });
+      })();
+    </script>
+  </body>
+</html>

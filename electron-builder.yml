@@ -14,13 +14,15 @@ linux:
     - AppImage
     - deb
   category: Education
-  icon: public/twk-icon.svg
+  icon: public/twk-icon.png
 win:
   target:
     - nsis
     - portable
+  icon: public/twk-icon.png
 mac:
   target:
     - dmg
     - zip
   category: public.app-category.reference
+  icon: public/twk-icon.png

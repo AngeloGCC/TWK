@@ -5,6 +5,7 @@ import {
   CalendarClock,
   ChevronDown,
   Compass,
+  Download,
   FolderHeart,
   Globe,
   Grid2x2,
@@ -658,6 +659,19 @@ export default function App() {
             <BookOpen className="w-4 h-4 shrink-0" />
             {navRailExpanded && <span className="truncate">Guia & Ajuda</span>}
           </button>
+
+          <a
+            href={`${import.meta.env.BASE_URL}download.html`}
+            target="_blank"
+            rel="noopener"
+            title="Baixar TWK para Windows, Linux, macOS, Android e iPhone/iPad"
+            className={`w-full px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              !navRailExpanded ? 'justify-center px-0' : ''
+            }`}
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            {navRailExpanded && <span className="truncate">Baixar App</span>}
+          </a>
         </nav>
 
         <div className="p-1.5 border-t border-[var(--twk-border)] shrink-0">
