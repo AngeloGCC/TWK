@@ -139,7 +139,9 @@ export default function App() {
   const [selection, setSelection] = useState<WheelSelection | null>(null);
   const [mobilePane, setMobilePane] = useState<'wheel' | 'details'>('wheel');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [navRailExpanded, setNavRailExpanded] = useState(true);
+  const [navRailPinned, setNavRailPinned] = useState(false);
+  const [navRailHovered, setNavRailHovered] = useState(false);
+  const navRailExpanded = navRailPinned || navRailHovered;
 
   // Modals
   const [showNewChartModal, setShowNewChartModal] = useState(false);
@@ -562,8 +564,10 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex overflow-hidden bg-[var(--twk-bg)] text-[var(--twk-text)]">
-      {/* === LEFT COLLAPSIBLE MODULE SIDEBAR RAIL (Option B — clean, spacious, 1-click navigation) === */}
+      {/* === LEFT COLLAPSIBLE MODULE SIDEBAR RAIL (auto-expands on mouse hover, optional pin) === */}
       <aside
+        onMouseEnter={() => setNavRailHovered(true)}
+        onMouseLeave={() => setNavRailHovered(false)}
         className={`no-print hidden md:flex flex-col shrink-0 border-r border-[var(--twk-border)] bg-[var(--twk-surface)] transition-all duration-150 ${
           navRailExpanded ? 'w-44' : 'w-14'
         }`}
@@ -641,11 +645,13 @@ export default function App() {
 
         <div className="p-1.5 border-t border-[var(--twk-border)] shrink-0">
           <button
-            onClick={() => setNavRailExpanded((v) => !v)}
-            title={navRailExpanded ? 'Recolher menu lateral' : 'Expandir menu lateral'}
-            className="w-full py-1.5 rounded-md text-[11px] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer"
+            onClick={() => setNavRailPinned((v) => !v)}
+            title={navRailPinned ? 'Desafixar (recolher ao tirar o mouse)' : 'Fixar menu lateral aberto'}
+            className={`w-full py-1.5 rounded-md text-[11px] hover:text-[var(--twk-gold)] hover:bg-[var(--twk-surface-2)] cursor-pointer ${
+              navRailPinned ? 'text-[var(--twk-gold)] font-medium' : 'text-[var(--twk-text-muted)]'
+            }`}
           >
-            {navRailExpanded ? '‹ Recolher' : '›'}
+            {navRailExpanded ? (navRailPinned ? '📌 Fixado' : '‹ Auto') : '›'}
           </button>
         </div>
       </aside>
