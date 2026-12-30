@@ -22,10 +22,79 @@ import type {
   ZodiacPosition,
 } from './types';
 
+export const SIRIUS_MAGNITUDE = -1.46;
+export const TEREBELLUM_MAGNITUDE = 4.7;
+export const MAX_STAR_ORB = 2.5;
+export const MIN_STAR_ORB = 0.75;
+
 export interface EvaluatedFixedStar {
   star: FixedStarEntry;
   position: ZodiacPosition;
   inConjunction: boolean;
+}
+
+/**
+ * Finds the apparent visual magnitude bounds of the current fixed-star catalog.
+ * Brightest anchor is Sirius (-1.46, or brighter if present) -> 2.50°.
+ * Faintest anchor is the dimmest star in the catalog (Terebellum +4.70 by default) -> 0.75°.
+ */
+export function getCatalogMagnitudeBounds(stars: FixedStarEntry[]): {
+  minMag: number;
+  maxMag: number;
+} {
+  const mags = stars
+    .map((s) => s.magnitude)
+    .filter((m): m is number => typeof m === 'number' && Number.isFinite(m));
+
+  if (mags.length === 0) {
+    return { minMag: SIRIUS_MAGNITUDE, maxMag: TEREBELLUM_MAGNITUDE };
+  }
+
+  const catalogMin = Math.min(...mags);
+  const catalogMax = Math.max(...mags);
+  const minMag = Math.min(SIRIUS_MAGNITUDE, catalogMin);
+  const maxMag = catalogMax > minMag + 0.05 ? catalogMax : TEREBELLUM_MAGNITUDE;
+  return { minMag, maxMag };
+}
+
+/**
+ * Proportional fixed-star orb from apparent visual magnitude (mv):
+ * - Sirius (brightest, minMag ≈ -1.46) -> 2.50°
+ * - Dimmest star in catalog (Terebellum by default, maxMag ≈ +4.70) -> 0.75°
+ * - Intermediate stars scale linearly between 0.75° and 2.50°.
+ */
+export function computeProportionalStarOrb(
+  magnitude: number,
+  minMag = SIRIUS_MAGNITUDE,
+  maxMag = TEREBELLUM_MAGNITUDE
+): number {
+  if (!Number.isFinite(magnitude)) return 1.5;
+  const span = maxMag - minMag;
+  if (span <= 1e-6) return MAX_STAR_ORB;
+  const ratio = Math.max(0, Math.min(1, (maxMag - magnitude) / span));
+  const orb = MIN_STAR_ORB + ratio * (MAX_STAR_ORB - MIN_STAR_ORB);
+  return Math.round(orb * 100) / 100;
+}
+
+/**
+ * Recomputes proportional `grauDeOrbe` across a catalog of stars.
+ * When `forceAll` is false, preserves manually overridden orbs (`orbAuto === false`).
+ */
+export function applyProportionalOrbsToStars(
+  stars: FixedStarEntry[],
+  forceAll = false
+): FixedStarEntry[] {
+  const { minMag, maxMag } = getCatalogMagnitudeBounds(stars);
+  return stars.map((s) => {
+    const hasMag = typeof s.magnitude === 'number' && Number.isFinite(s.magnitude);
+    if (!hasMag) return s;
+    if (!forceAll && s.orbAuto === false) return s;
+    return {
+      ...s,
+      orbAuto: true,
+      grauDeOrbe: computeProportionalStarOrb(s.magnitude!, minMag, maxMag),
+    };
+  });
 }
 
 /**
@@ -106,6 +175,9 @@ export function computeFixedStarConjunctions(
     longitude: syzygy.position.longitude,
   });
 
+  const { minMag, maxMag } = getCatalogMagnitudeBounds(stars);
+  const magSpan = Math.max(0.1, maxMag - minMag);
+
   const conjunctions: FixedStarConjunction[] = [];
   const positions: EvaluatedFixedStar[] = [];
 
@@ -118,13 +190,35 @@ export function computeFixedStarConjunctions(
       : rawLon;
 
     const starPos = toZodiacPosition(effectiveLon);
-    const orbLimit = Math.max(0.05, Number(star.grauDeOrbe) || 1.0);
+    const hasMag = typeof star.magnitude === 'number' && Number.isFinite(star.magnitude);
+    const autoOrb = hasMag ? computeProportionalStarOrb(star.magnitude!, minMag, maxMag) : null;
+    const orbLimit = Math.max(
+      0.05,
+      star.orbAuto === true && autoOrb !== null
+        ? autoOrb
+        : Number(star.grauDeOrbe) || autoOrb || 1.0
+    );
     let hasConj = false;
 
     for (const target of targets) {
       const dist = angularDistance(effectiveLon, target.longitude);
       if (dist <= orbLimit) {
         hasConj = true;
+        // Predominance score (0..100):
+        //  50% relative exactness inside its own orb (1 - orb / orbLimit)
+        //  35% visual brightness normalized between Sirius & dimmest star
+        //  15% closeness to the ecliptic plane (|latitude| -> 0° = corporeal conjunction)
+        const exactnessRatio = Math.max(0, 1 - dist / orbLimit);
+        const starMag = hasMag ? star.magnitude! : (minMag + maxMag) / 2;
+        const brightnessRatio = Math.max(0, Math.min(1, (maxMag - starMag) / magSpan));
+        const eclipticRatio =
+          typeof star.latitude === 'number' && Number.isFinite(star.latitude)
+            ? Math.max(0, 1 - Math.abs(star.latitude) / 60)
+            : 0.5;
+        const score = Math.round(
+          (exactnessRatio * 0.5 + brightnessRatio * 0.35 + eclipticRatio * 0.15) * 100
+        );
+
         conjunctions.push({
           star,
           starLongitude: effectiveLon,
@@ -135,6 +229,10 @@ export function computeFixedStarConjunctions(
           targetCategory: target.category,
           targetLongitude: target.longitude,
           orb: dist,
+          orbLimit,
+          isPredominant: true,
+          multipleCount: 1,
+          predominanceScore: score,
         });
       }
     }
@@ -146,7 +244,46 @@ export function computeFixedStarConjunctions(
     });
   }
 
-  conjunctions.sort((a, b) => a.orb - b.orb);
+  // Resolve predominant star whenever a planet / point is in conjunction with 2+ fixed stars
+  const byTarget = new Map<string, FixedStarConjunction[]>();
+  for (const c of conjunctions) {
+    const arr = byTarget.get(c.targetId) ?? [];
+    arr.push(c);
+    byTarget.set(c.targetId, arr);
+  }
+
+  for (const group of byTarget.values()) {
+    const count = group.length;
+    if (count <= 1) continue;
+    group.sort((a, b) => {
+      if (b.predominanceScore !== a.predominanceScore) {
+        return b.predominanceScore - a.predominanceScore;
+      }
+      if (Math.abs(a.orb - b.orb) > 1e-6) return a.orb - b.orb;
+      const magA = a.star.magnitude ?? 99;
+      const magB = b.star.magnitude ?? 99;
+      return magA - magB;
+    });
+    group.forEach((c, idx) => {
+      c.multipleCount = count;
+      c.isPredominant = idx === 0;
+      const magTxt =
+        typeof c.star.magnitude === 'number'
+          ? `mag ${c.star.magnitude >= 0 ? '+' : ''}${c.star.magnitude.toFixed(2)}`
+          : 'mag —';
+      c.predominanceReason =
+        idx === 0
+          ? `Predominante entre ${count} estrelas (${c.predominanceScore} pts · exatidão, ${magTxt} e proximidade da eclíptica)`
+          : `Secundária na conjunção múltipla (${c.predominanceScore} pts · predomina ${group[0].star.nome})`;
+    });
+  }
+
+  conjunctions.sort((a, b) => {
+    if (a.targetId === b.targetId && a.isPredominant !== b.isPredominant) {
+      return a.isPredominant ? -1 : 1;
+    }
+    return a.orb - b.orb;
+  });
   return { conjunctions, positions };
 }
 

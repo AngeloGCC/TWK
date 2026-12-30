@@ -1,16 +1,18 @@
 import ExcelJS from 'exceljs';
+import { applyProportionalOrbsToStars, computeProportionalStarOrb } from '../engine/fixedStars';
 import { formatFixedStarPosition, parseZodiacString } from '../engine/math';
 import type { FixedStarEntry } from '../engine/types';
 
 /**
- * Exact column headers requested by the user:
- * Nome | Id | Constelação | Posição | Grau de Orbe
+ * Fixed Stars table columns:
+ * Nome | Id | Constelação | Posição | Magnitude | Grau de Orbe
  */
 export const FIXED_STAR_COLUMNS = [
   'Nome',
   'Id',
   'Constelação',
   'Posição',
+  'Magnitude',
   'Grau de Orbe',
 ] as const;
 
@@ -42,6 +44,7 @@ export function fixedStarsToCsv(stars: FixedStarEntry[], delimiter: ',' | ';' = 
       escapeCsvCell(s.starId),
       escapeCsvCell(s.constelacao),
       escapeCsvCell(s.posicao),
+      escapeCsvCell(typeof s.magnitude === 'number' ? s.magnitude : ''),
       escapeCsvCell(s.grauDeOrbe),
     ].join(delimiter)
   );
@@ -88,13 +91,21 @@ function mapRowsToFixedStars(rows: string[][]): FixedStarEntry[] {
 
   // Detect if first row is actually a header or already data
   const looksLikeHeader =
-    headerRow.some((h) => ['nome', 'name', 'estrela', 'star', 'constelacao', 'posicao', 'graudeorbe', 'orbe'].includes(h));
+    headerRow.some((h) => ['nome', 'name', 'estrela', 'star', 'constelacao', 'posicao', 'magnitude', 'mag', 'graudeorbe', 'orbe'].includes(h));
+
+  const hasMagHeader = headerRow.some((h) => ['magnitude', 'mag', 'mv', 'magnitudeaparente', 'magnitudevisual'].includes(h));
+  const looksLike6Cols = !looksLikeHeader && rows[0].length >= 6;
 
   const colNome = looksLikeHeader ? findCol(['nome', 'name', 'estrela', 'star'], 0) : 0;
   const colId = looksLikeHeader ? findCol(['id', 'bayer', 'flamsteed', 'codigo', 'letra'], 1) : 1;
   const colConst = looksLikeHeader ? findCol(['constelacao', 'constellation', 'const'], 2) : 2;
   const colPos = looksLikeHeader ? findCol(['posicao', 'position', 'longitude', 'grau', 'pos'], 3) : 3;
-  const colOrb = looksLikeHeader ? findCol(['graudeorbe', 'orbe', 'orb', 'grauorbe', 'grauorb'], 4) : 4;
+  const colMag = looksLikeHeader
+    ? (hasMagHeader ? findCol(['magnitude', 'mag', 'mv', 'magnitudeaparente', 'magnitudevisual'], -1) : -1)
+    : (looksLike6Cols ? 4 : -1);
+  const colOrb = looksLikeHeader
+    ? findCol(['graudeorbe', 'orbe', 'orb', 'grauorbe', 'grauorb'], hasMagHeader ? 5 : 4)
+    : (looksLike6Cols ? 5 : 4);
 
   const dataRows = looksLikeHeader ? rows.slice(1) : rows;
   const parsed: FixedStarEntry[] = [];
@@ -108,9 +119,21 @@ function mapRowsToFixedStars(rows: string[][]): FixedStarEntry[] {
     const lon = parseZodiacString(posRaw);
     if (lon === null) continue;
 
-    const orbRaw = String(r[colOrb] ?? '1.5').replace('°', '').replace(',', '.').trim();
+    let magnitude: number | undefined;
+    if (colMag >= 0) {
+      const magRaw = String(r[colMag] ?? '').replace(',', '.').trim();
+      const magVal = Number(magRaw);
+      if (magRaw !== '' && Number.isFinite(magVal)) magnitude = magVal;
+    }
+
+    const orbRaw = String(r[colOrb] ?? '').replace('°', '').replace(',', '.').trim();
     const orbVal = Number(orbRaw);
-    const grauDeOrbe = Number.isFinite(orbVal) && orbVal > 0 ? orbVal : 1.5;
+    const hasExplicitOrb = orbRaw !== '' && Number.isFinite(orbVal) && orbVal > 0;
+    const grauDeOrbe = hasExplicitOrb
+      ? orbVal
+      : magnitude !== undefined
+        ? computeProportionalStarOrb(magnitude)
+        : 1.5;
 
     parsed.push({
       id: `imp-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
@@ -118,11 +141,13 @@ function mapRowsToFixedStars(rows: string[][]): FixedStarEntry[] {
       starId: (r[colId] ?? '').trim() || '★',
       constelacao: (r[colConst] ?? '').trim() || '—',
       posicao: formatFixedStarPosition(lon),
+      magnitude,
       grauDeOrbe,
+      orbAuto: !hasExplicitOrb && magnitude !== undefined,
     });
   }
 
-  return parsed;
+  return applyProportionalOrbsToStars(parsed, false);
 }
 
 /**
@@ -160,6 +185,7 @@ export async function fixedStarsToXlsxBuffer(stars: FixedStarEntry[]): Promise<A
     { header: 'Id', key: 'starId', width: 10 },
     { header: 'Constelação', key: 'constelacao', width: 20 },
     { header: 'Posição', key: 'posicao', width: 16 },
+    { header: 'Magnitude', key: 'magnitude', width: 13 },
     { header: 'Grau de Orbe', key: 'grauDeOrbe', width: 15 },
   ];
 
@@ -179,6 +205,7 @@ export async function fixedStarsToXlsxBuffer(stars: FixedStarEntry[]): Promise<A
       starId: s.starId,
       constelacao: s.constelacao,
       posicao: s.posicao,
+      magnitude: typeof s.magnitude === 'number' ? s.magnitude : '',
       grauDeOrbe: s.grauDeOrbe,
     });
   }

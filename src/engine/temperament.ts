@@ -3,6 +3,7 @@ import { computeAlmutenOfDegree, getTriplicityRulers } from './dignities';
 import { angularDistance, norm360 } from './math';
 import { computeAlmutenFiguris } from './primaryDirections';
 import type {
+  AspectType,
   CalculatedChart,
   ClassicalPlanetId,
   ElementType,
@@ -14,6 +15,14 @@ import type {
   TemperamentReport,
 } from './types';
 
+/** Aspects considered in TWK secondary variables (excludes sextiles) */
+const TWK_SECONDARY_ASPECTS: readonly AspectType[] = [
+  'conjunction',
+  'opposition',
+  'square',
+  'trine',
+];
+
 export const TEMPERAMENT_METHODS: Array<{
   id: TemperamentMethodId;
   label: string;
@@ -22,9 +31,15 @@ export const TEMPERAMENT_METHODS: Array<{
 }> = [
   {
     id: 'twk_weighted',
-    label: 'Fórmula TWK — 5 Pilares (Peso ±2 / Média ≤ ±1)',
-    shortLabel: '5 Pilares (TWK)',
-    description: 'Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte (principais ±2; secundárias em média até ±1 por pilar; Mercúrio assume o signo onde está).',
+    label: 'Fórmula TWK — 5 Pilares (Principais ±2 / Secundárias ≤ ±1)',
+    shortLabel: 'TWK (±2 / ≤±1)',
+    description: 'Ascendente, Regente, Fase Lunar, Estação do Sol e Planeta Mais Forte: principais ±2, secundárias em média até ±1 (sem sextis; Mercúrio pelo signo).',
+  },
+  {
+    id: 'twk_equal',
+    label: 'Fórmula TWK — 5 Pilares Equilibrados (Principais ±1 / Secundárias ≤ ±1)',
+    shortLabel: 'TWK (±1 / ≤±1)',
+    description: 'Mesmos 5 pilares do TWK, porém reduzindo as variáveis principais de ±2 para ±1 unidade (ex.: ASC Virgem = −1 calor, −1 umidez; sem sextis; Mercúrio pelo signo).',
   },
   {
     id: 'lilly_classic',
@@ -366,7 +381,8 @@ export function computeTemperament(
     CLASSICAL_PLANETS.includes(p.id as ClassicalPlanetId)
   );
 
-  const isTwkAveraged = method === 'twk_weighted' || method === 'custom';
+  const isTwkAveraged =
+    method === 'twk_weighted' || method === 'twk_equal' || method === 'custom';
   const round2 = (n: number) => Math.round(n * 100) / 100;
 
   const pillars: TemperamentPillarSummary[] = [];
@@ -432,12 +448,17 @@ export function computeTemperament(
     }
   };
 
-  const getAspectingClassical = (targetId: ClassicalPlanetId, maxOrb?: number) => {
+  const getAspectingClassical = (
+    targetId: ClassicalPlanetId,
+    maxOrb?: number,
+    allowedTypes?: readonly AspectType[]
+  ) => {
     return chart.aspects
       .filter(
         (a) =>
           (a.pointA === targetId || a.pointB === targetId) &&
           (maxOrb === undefined || a.orb <= maxOrb) &&
+          (allowedTypes === undefined || allowedTypes.includes(a.type)) &&
           CLASSICAL_PLANETS.includes(
             (a.pointA === targetId ? a.pointB : a.pointA) as ClassicalPlanetId
           )
@@ -464,8 +485,16 @@ export function computeTemperament(
 
   // --- METHOD-SPECIFIC PILLAR BUILDERS ---
   if (isTwkAveraged) {
-    const majorW = Math.max(0.5, Number(cfg.majorWeight) || 2);
-    const minorW = Math.max(0.25, Number(cfg.minorWeight) || 1);
+    const majorW =
+      method === 'twk_weighted'
+        ? 2
+        : method === 'twk_equal'
+          ? 1
+          : Math.max(0.5, Number(cfg.majorWeight) || 2);
+    const minorW =
+      method === 'custom'
+        ? Math.max(0.25, Number(cfg.minorWeight) || 1)
+        : 1;
 
     // 1. Ascendente
     if (cfg.useAscendant) {
@@ -509,7 +538,11 @@ export function computeTemperament(
         f.push(buildFactor('Regente do ASC', 'Signo do Regente', `${rSign.glyph} ${rSign.namePt} (${sh.humorName})`, sh, false, minorW));
       }
       if (cfg.ascRulerIncludeAspects) {
-        for (const { aspect, planet, otherId } of getAspectingClassical(ascRulerId)) {
+        for (const { aspect, planet, otherId } of getAspectingClassical(
+          ascRulerId,
+          undefined,
+          TWK_SECONDARY_ASPECTS
+        )) {
           const ph = twkPlanetToHumor(
             otherId,
             planet.position.signIndex,
@@ -532,7 +565,11 @@ export function computeTemperament(
         f.push(buildFactor('Fase da Lua', 'Signo da Lua', `☽ em ${mSign.glyph} ${mSign.namePt} (${mh.humorName})`, mh, false, minorW));
       }
       if (cfg.moonIncludeAspects) {
-        for (const { aspect, planet, otherId } of getAspectingClassical('moon')) {
+        for (const { aspect, planet, otherId } of getAspectingClassical(
+          'moon',
+          undefined,
+          TWK_SECONDARY_ASPECTS
+        )) {
           const ph = twkPlanetToHumor(
             otherId,
             planet.position.signIndex,
@@ -555,7 +592,11 @@ export function computeTemperament(
         f.push(buildFactor('Estação do Sol', 'Signo do Sol', `☉ em ${sSign.glyph} ${sSign.namePt} (${sh.humorName})`, sh, false, minorW));
       }
       if (cfg.sunIncludeAspects) {
-        for (const { aspect, planet, otherId } of getAspectingClassical('sun')) {
+        for (const { aspect, planet, otherId } of getAspectingClassical(
+          'sun',
+          undefined,
+          TWK_SECONDARY_ASPECTS
+        )) {
           const ph = twkPlanetToHumor(
             otherId,
             planet.position.signIndex,
@@ -596,7 +637,11 @@ export function computeTemperament(
           f.push(buildFactor('Planeta Mais Forte', `Signo de ${sp.name}`, `${spSign.glyph} ${spSign.namePt} (${signH.humorName})`, signH, false, effMinor));
         }
         if (cfg.strongestIncludeAspects) {
-          for (const { aspect, planet, otherId } of getAspectingClassical(spId)) {
+          for (const { aspect, planet, otherId } of getAspectingClassical(
+            spId,
+            undefined,
+            TWK_SECONDARY_ASPECTS
+          )) {
             const ph = twkPlanetToHumor(
               otherId,
               planet.position.signIndex,

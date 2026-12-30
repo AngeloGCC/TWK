@@ -92,72 +92,75 @@ export const SquareChart: React.FC<SquareChartProps> = ({ chart, selection, onSe
                 {hp.house} · {cusp.position.deg}°{String(cusp.position.min).padStart(2, '0')} {sign.glyph}
               </text>
 
-              {/* Planets inside the house */}
-              {hPlanets.map((p, i) => {
-                const meta = PLANETS[p.id];
-                const yOff = (i - (hPlanets.length - 1) / 2) * 19;
-                return (
-                  <text
-                    key={p.id}
-                    x={hp.labelX}
-                    y={hp.labelY + yOff}
-                    textAnchor="middle"
-                    fontSize={15}
-                    fill={meta.color}
-                    fontWeight={700}
-                    className="font-mono-deg cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelect({ kind: 'planet', id: p.id });
-                    }}
-                  >
-                    {p.glyph} {p.position.deg}°{String(p.position.min).padStart(2, '0')}{SIGNS[p.position.signIndex].glyph}
-                    {p.accidental?.retrograde ? '℞' : ''}
-                  </text>
-                );
-              })}
-
-              {/* Fortuna / Spirit */}
-              {hParts.map((pt, i) => (
-                <text
-                  key={pt.definition.id}
-                  x={hp.labelX}
-                  y={hp.labelY + (hPlanets.length * 10) + 15 + i * 14}
-                  textAnchor="middle"
-                  fontSize={12}
-                  fill={gold}
-                >
-                  {pt.definition.id === 'fortune' ? '⊗' : '⊕'} {pt.position.deg}°{SIGNS[pt.position.signIndex].glyph}
-                </text>
-              ))}
-
-              {/* Conjoined Fixed Stars */}
-              {uniqueStars.slice(0, 2).map((st, i) => (
-                <text
-                  key={st.star.id}
-                  x={hp.labelX}
-                  y={hp.labelY + (hPlanets.length * 10) + 30 + i * 12}
-                  textAnchor="middle"
-                  fontSize={10}
-                  fill="#f5cc6c"
-                >
-                  ★ {st.star.nome}
-                </text>
-              ))}
-
-              {/* Active Moving Outer Stars (Uranus / Neptune only when conjunct/opposite a planet) */}
-              {hOuterMoving.map((op, i) => (
-                <text
-                  key={op.id}
-                  x={hp.labelX}
-                  y={hp.labelY + (hPlanets.length * 8) + 36 + uniqueStars.slice(0, 2).length * 11 + i * 11}
-                  textAnchor="middle"
-                  fontSize={8.5}
-                  fill={PLANETS[op.id].color}
-                >
-                  {op.glyph} {op.position.deg}° (Est. Mov.)
-                </text>
-              ))}
+              {/* Unified stacked entries inside the house — prevents planets, parts & stars from ever overlapping */}
+              {(() => {
+                type CellRow = { key: string; text: string; color: string; size: number; weight: number; planetId?: string };
+                const rows: CellRow[] = [];
+                for (const p of hPlanets) {
+                  rows.push({
+                    key: `p-${p.id}`,
+                    text: `${p.glyph} ${p.position.deg}°${String(p.position.min).padStart(2, '0')}${SIGNS[p.position.signIndex].glyph}${p.accidental?.retrograde ? '℞' : ''}`,
+                    color: PLANETS[p.id].color,
+                    size: hPlanets.length >= 4 ? 12 : 13.5,
+                    weight: 700,
+                    planetId: p.id,
+                  });
+                }
+                for (const pt of hParts) {
+                  rows.push({
+                    key: `pt-${pt.definition.id}`,
+                    text: `${pt.definition.id === 'fortune' ? '⊗' : '⊕'} ${pt.position.deg}°${SIGNS[pt.position.signIndex].glyph}`,
+                    color: gold,
+                    size: 11,
+                    weight: 600,
+                  });
+                }
+                for (const st of uniqueStars.slice(0, 2)) {
+                  rows.push({
+                    key: `st-${st.star.id}`,
+                    text: `★ ${st.star.nome}`,
+                    color: '#f5cc6c',
+                    size: 9.5,
+                    weight: 600,
+                  });
+                }
+                for (const op of hOuterMoving) {
+                  rows.push({
+                    key: `op-${op.id}`,
+                    text: `${op.glyph} ${op.position.deg}° (Est. Mov.)`,
+                    color: PLANETS[op.id].color,
+                    size: 9,
+                    weight: 600,
+                  });
+                }
+                const lineGap = rows.length >= 6 ? 11.5 : rows.length >= 4 ? 13.5 : 16;
+                return rows.map((row, idx) => {
+                  const yOff = (idx - (rows.length - 1) / 2) * lineGap;
+                  return (
+                    <text
+                      key={row.key}
+                      x={hp.labelX}
+                      y={hp.labelY + yOff}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fontSize={row.size}
+                      fill={row.color}
+                      fontWeight={row.weight}
+                      className={`font-mono-deg ${row.planetId ? 'cursor-pointer' : ''}`}
+                      onClick={
+                        row.planetId
+                          ? (e) => {
+                              e.stopPropagation();
+                              onSelect({ kind: 'planet', id: row.planetId! });
+                            }
+                          : undefined
+                      }
+                    >
+                      {row.text}
+                    </text>
+                  );
+                });
+              })()}
             </g>
           );
         })}

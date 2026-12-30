@@ -1,7 +1,19 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { DEFAULT_FIXED_STARS } from '../engine/constants';
+import {
+  applyProportionalOrbsToStars,
+  computeProportionalStarOrb,
+  getCatalogMagnitudeBounds,
+  MAX_STAR_ORB,
+  MIN_STAR_ORB,
+} from '../engine/fixedStars';
 import { formatFixedStarPosition, formatOrb, parseZodiacString } from '../engine/math';
-import type { CalculatedChart, ChartSettings, FixedStarEntry } from '../engine/types';
+import type {
+  CalculatedChart,
+  ChartSettings,
+  FixedStarConjunction,
+  FixedStarEntry,
+} from '../engine/types';
 import {
   fixedStarsToCsv,
   fixedStarsToXlsxBuffer,
@@ -36,23 +48,45 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
 
-  // Add new star form state (Exact 5 columns requested by user)
+  // Add new star form state (6 columns: Nome, Id, Constelação, Posição, Magnitude, Grau de Orbe)
   const [nome, setNome] = useState('');
   const [starId, setStarId] = useState('');
   const [constelacao, setConstelacao] = useState('');
   const [posicao, setPosicao] = useState('');
-  const [grauDeOrbe, setGrauDeOrbe] = useState('2.0');
+  const [magnitudeStr, setMagnitudeStr] = useState('1.50');
+  const [grauDeOrbe, setGrauDeOrbe] = useState('');
+  const [orbManuallyEdited, setOrbManuallyEdited] = useState(false);
 
   // Inline edit state
   const [editDraft, setEditDraft] = useState<FixedStarEntry | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const magBounds = useMemo(() => getCatalogMagnitudeBounds(stars), [stars]);
+
+  const dimmestStarName = useMemo(() => {
+    let dimmest: FixedStarEntry | null = null;
+    for (const s of stars) {
+      if (typeof s.magnitude === 'number' && Number.isFinite(s.magnitude)) {
+        if (!dimmest || s.magnitude > (dimmest.magnitude ?? -99)) dimmest = s;
+      }
+    }
+    return dimmest ? `${dimmest.nome} (${dimmest.magnitude!.toFixed(2)})` : `Terebellum (${magBounds.maxMag.toFixed(2)})`;
+  }, [stars, magBounds.maxMag]);
+
+  const previewAutoOrb = useMemo(() => {
+    const mv = Number(magnitudeStr.replace(',', '.'));
+    if (magnitudeStr.trim() === '' || !Number.isFinite(mv)) return 1.5;
+    const minM = Math.min(magBounds.minMag, mv);
+    const maxM = Math.max(magBounds.maxMag, mv);
+    return computeProportionalStarOrb(mv, minM, maxM);
+  }, [magnitudeStr, magBounds]);
+
   const conjMap = useMemo(() => {
-    const m = new Map<string, string[]>();
+    const m = new Map<string, FixedStarConjunction[]>();
     for (const c of chart.fixedStarConjunctions) {
       const list = m.get(c.star.id) ?? [];
-      list.push(`${c.targetGlyph} ${c.targetLabel} (${formatOrb(c.orb)})`);
+      list.push(c);
       m.set(c.star.id, list);
     }
     return m;
@@ -86,27 +120,53 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
       setErrorMsg("Posição inválida. Use o formato como \"Ari 1°17'\", \"Leo 29°50'\" ou \"Tou 26°32'\".");
       return;
     }
-    const orb = Number(grauDeOrbe.replace(',', '.'));
-    if (!Number.isFinite(orb) || orb <= 0 || orb > 15) {
-      setErrorMsg('Grau de Orbe deve ser um número positivo (ex: 1.5 ou 2.5).');
+
+    const magRaw = magnitudeStr.replace(',', '.').trim();
+    const magParsed = magRaw === '' ? undefined : Number(magRaw);
+    if (magRaw !== '' && !Number.isFinite(magParsed)) {
+      setErrorMsg('Magnitude aparente inválida (use número, ex.: -1.46, 0.97 ou 4.70).');
       return;
     }
 
-    await onSaveStar({
+    const useAutoOrb = !orbManuallyEdited || grauDeOrbe.trim() === '';
+    let orb = previewAutoOrb;
+    if (!useAutoOrb) {
+      const parsedOrb = Number(grauDeOrbe.replace(',', '.'));
+      if (!Number.isFinite(parsedOrb) || parsedOrb <= 0 || parsedOrb > 15) {
+        setErrorMsg('Grau de Orbe deve ser um número positivo (ex: 1.5 ou 2.5).');
+        return;
+      }
+      orb = Math.round(parsedOrb * 100) / 100;
+    }
+
+    const newStar: FixedStarEntry = {
       id: `fs-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       nome: nome.trim(),
       starId: starId.trim() || '★',
       constelacao: constelacao.trim() || '—',
       posicao: formatFixedStarPosition(lon),
+      magnitude: magParsed,
       grauDeOrbe: orb,
-    });
+      orbAuto: useAutoOrb && magParsed !== undefined,
+    };
+
+    // If new star expands the magnitude bounds, automatically rescale proportional auto-orbs across the table
+    const boundsChanged =
+      magParsed !== undefined && (magParsed < magBounds.minMag || magParsed > magBounds.maxMag);
+    if (boundsChanged) {
+      await onReplaceAllStars(applyProportionalOrbsToStars([...stars, newStar], false));
+    } else {
+      await onSaveStar(newStar);
+    }
 
     setNome('');
     setStarId('');
     setConstelacao('');
     setPosicao('');
-    setGrauDeOrbe('1.5');
-    setStatusMsg('Estrela adicionada à tabela e recalculada no mapa.');
+    setMagnitudeStr('1.50');
+    setGrauDeOrbe('');
+    setOrbManuallyEdited(false);
+    setStatusMsg('Estrela adicionada à tabela com orbe proporcional recalculado.');
   };
 
   const handleCommitEdit = async () => {
@@ -117,21 +177,33 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
       setErrorMsg("Posição inválida na edição. Ex: \"Ari 1°17'\".");
       return;
     }
-    await onSaveStar({
-      ...editDraft,
-      posicao: formatFixedStarPosition(lon),
-      grauDeOrbe: Number(editDraft.grauDeOrbe) || 1.5,
-    });
+    const updatedList = stars.map((s) =>
+      s.id === editDraft.id
+        ? {
+            ...editDraft,
+            posicao: formatFixedStarPosition(lon),
+            grauDeOrbe: Number(editDraft.grauDeOrbe) || 1.5,
+          }
+        : s
+    );
+    await onReplaceAllStars(applyProportionalOrbsToStars(updatedList, false));
     setEditingId(null);
     setEditDraft(null);
     setStatusMsg('Estrela atualizada.');
+  };
+
+  const handleRecalculateAllOrbs = async () => {
+    await onReplaceAllStars(applyProportionalOrbsToStars(stars, true));
+    setStatusMsg(
+      `Orbes recalculados proporcionalmente entre Sirius (${magBounds.minMag.toFixed(2)} → ${MAX_STAR_ORB.toFixed(2)}°) e ${dimmestStarName} (→ ${MIN_STAR_ORB.toFixed(2)}°).`
+    );
   };
 
   const handleExportCsv = () => {
     const csv = fixedStarsToCsv(stars, ',');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
     triggerFileDownload(blob, 'TWK-Estrelas-Fixas.csv');
-    setStatusMsg(`Exportadas ${stars.length} estrelas em CSV.`);
+    setStatusMsg(`Exportadas ${stars.length} estrelas em CSV (incluindo Magnitude e Grau de Orbe).`);
   };
 
   const handleExportXlsx = async () => {
@@ -160,15 +232,17 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
       }
 
       if (imported.length === 0) {
-        setErrorMsg('Nenhuma estrela válida encontrada no arquivo. Verifique as colunas: Nome, Id, Constelação, Posição, Grau de Orbe.');
+        setErrorMsg(
+          'Nenhuma estrela válida encontrada no arquivo. Colunas esperadas: Nome, Id, Constelação, Posição, Magnitude, Grau de Orbe.'
+        );
         return;
       }
 
       if (importMode === 'replace') {
-        await onReplaceAllStars(imported);
+        await onReplaceAllStars(applyProportionalOrbsToStars(imported, false));
         setStatusMsg(`Tabela substituída com ${imported.length} estrelas importadas de ${file.name}.`);
       } else {
-        const merged = [...stars, ...imported];
+        const merged = applyProportionalOrbsToStars([...stars, ...imported], false);
         await onReplaceAllStars(merged);
         setStatusMsg(`${imported.length} estrelas adicionadas de ${file.name}.`);
       }
@@ -185,10 +259,10 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
-            <span className="text-[var(--twk-gold)]">★</span> Tabela de Estrelas Fixas (Manual · CSV / XLSX)
+            <span className="text-[var(--twk-gold)]">★</span> Tabela de Estrelas Fixas (Magnitude · Orbe Proporcional · CSV / XLSX)
           </h2>
           <p className="text-xs text-[var(--twk-text-muted)]">
-            As estrelas são marcadas no mapa automaticamente quando formam conjunção (dentro do seu <strong>Grau de Orbe</strong> individual) com planetas, cúspides, partes árabes ou nodos.
+            Orbe padrão proporcional à <strong>magnitude aparente visual (mv)</strong>: Sirius (<strong>{magBounds.minMag.toFixed(2)} → {MAX_STAR_ORB.toFixed(2)}°</strong>) até {dimmestStarName} (<strong>{MIN_STAR_ORB.toFixed(2)}°</strong>). Em conjunções múltiplas, o TWK elege a <strong>estrela predominante</strong>.
           </p>
         </div>
 
@@ -233,7 +307,7 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
         </div>
       </div>
 
-      {/* Wheel visibility & Precession controls */}
+      {/* Wheel visibility, Precession & Proportional Orb Recalc controls */}
       <div className="twk-panel rounded-lg p-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-1.5 cursor-pointer">
@@ -250,7 +324,7 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
               checked={settings.showAllFixedStars}
               onChange={(e) => onUpdateSettings({ showAllFixedStars: e.target.checked })}
             />
-            Exibir todas as estrelas no anel externo
+            Exibir todas no anel externo
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input
@@ -258,7 +332,7 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
               checked={settings.applyFixedStarPrecession}
               onChange={(e) => onUpdateSettings({ applyFixedStarPrecession: e.target.checked })}
             />
-            Aplicar precessão automática (época base:
+            Precessão automática (época:
             <input
               type="number"
               value={settings.fixedStarEpochYear}
@@ -269,12 +343,21 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
           </label>
         </div>
 
-        <button
-          onClick={() => onReplaceAllStars(DEFAULT_FIXED_STARS)}
-          className="text-[11px] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] underline cursor-pointer"
-        >
-          Restaurar catálogo padrão ({DEFAULT_FIXED_STARS.length} estrelas)
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={handleRecalculateAllOrbs}
+            className="px-2.5 py-1 rounded border border-[var(--twk-gold)]/50 bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] hover:bg-[var(--twk-gold)] hover:text-[#0b0e14] transition-colors cursor-pointer font-medium text-[11px]"
+            title="Recalcula todos os orbes proporcionalmente pela magnitude (Sirius 2.50° até a menos brilhante 0.75°)"
+          >
+            Recalcular Orbes por Magnitude
+          </button>
+          <button
+            onClick={() => onReplaceAllStars(DEFAULT_FIXED_STARS)}
+            className="text-[11px] text-[var(--twk-text-muted)] hover:text-[var(--twk-gold)] underline cursor-pointer"
+          >
+            Restaurar padrão ({DEFAULT_FIXED_STARS.length} estrelas)
+          </button>
+        </div>
       </div>
 
       {/* Status / Error banner */}
@@ -289,8 +372,8 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
         </div>
       )}
 
-      {/* Manual Add Row Form (Exact 5 columns) */}
-      <form onSubmit={handleAdd} className="twk-card rounded-lg p-3 grid grid-cols-2 md:grid-cols-6 gap-2 items-end">
+      {/* Manual Add Row Form (6 columns + Add button) */}
+      <form onSubmit={handleAdd} className="twk-card rounded-lg p-3 grid grid-cols-2 md:grid-cols-7 gap-2 items-end">
         <label className="text-[11px] text-[var(--twk-text-muted)]">
           Nome
           <input
@@ -298,27 +381,27 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
             placeholder="Ex: Regulus"
             value={nome}
             onChange={(e) => setNome(e.target.value)}
-            className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
           />
         </label>
         <label className="text-[11px] text-[var(--twk-text-muted)]">
-          Id (letra grega / nº)
+          Id (letra grega/nº)
           <input
             type="text"
-            placeholder="Ex: α, beta, 16"
+            placeholder="Ex: α, ω"
             value={starId}
             onChange={(e) => setStarId(e.target.value)}
-            className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
           />
         </label>
         <label className="text-[11px] text-[var(--twk-text-muted)]">
           Constelação
           <input
             type="text"
-            placeholder="Ex: Leo"
+            placeholder="Ex: Sagittarius"
             value={constelacao}
             onChange={(e) => setConstelacao(e.target.value)}
-            className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)]"
           />
         </label>
         <label className="text-[11px] text-[var(--twk-text-muted)]">
@@ -328,32 +411,53 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
             placeholder="Ari 1°17'"
             value={posicao}
             onChange={(e) => setPosicao(e.target.value)}
-            className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)] font-mono-deg"
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)] font-mono-deg"
+          />
+        </label>
+        <label className="text-[11px] text-[var(--twk-text-muted)]">
+          Magnitude (mv)
+          <input
+            type="number"
+            step="0.01"
+            min="-3"
+            max="10"
+            placeholder="Ex: 1.36"
+            value={magnitudeStr}
+            onChange={(e) => {
+              setMagnitudeStr(e.target.value);
+              if (!orbManuallyEdited) setGrauDeOrbe('');
+            }}
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)] font-mono-deg"
           />
         </label>
         <label className="text-[11px] text-[var(--twk-text-muted)]">
           Grau de Orbe (°)
           <input
             type="number"
-            step="0.1"
+            step="0.01"
             min="0.1"
             max="10"
-            value={grauDeOrbe}
-            onChange={(e) => setGrauDeOrbe(e.target.value)}
-            className="w-full mt-1 px-2.5 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)] font-mono-deg"
+            placeholder={`Auto ${previewAutoOrb.toFixed(2)}°`}
+            value={orbManuallyEdited ? grauDeOrbe : ''}
+            onChange={(e) => {
+              setGrauDeOrbe(e.target.value);
+              setOrbManuallyEdited(e.target.value.trim() !== '');
+            }}
+            title="Deixe em branco para usar o cálculo proporcional automático pela magnitude"
+            className="w-full mt-1 px-2 py-1.5 rounded bg-[var(--twk-surface-2)] border border-[var(--twk-border)] text-xs text-[var(--twk-text)] font-mono-deg"
           />
         </label>
         <button
           type="submit"
           className="py-1.5 px-3 rounded bg-[var(--twk-gold)] text-[#0b0e14] font-semibold text-xs cursor-pointer hover:opacity-90 h-[34px]"
         >
-          + Adicionar Estrela
+          + Adicionar
         </button>
       </form>
 
       {/* Filter Bar */}
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-3">
           <input
             type="text"
             placeholder="Filtrar por nome, id, constelação ou posição..."
@@ -370,7 +474,9 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
             Somente em conjunção no mapa atual ({conjMap.size})
           </label>
         </div>
-        <span className="text-[var(--twk-text-muted)]">{filteredStars.length} de {stars.length} estrelas</span>
+        <span className="text-[var(--twk-text-muted)]">
+          {filteredStars.length} de {stars.length} estrelas
+        </span>
       </div>
 
       {/* Main Editable Table */}
@@ -382,6 +488,9 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
               <th className="text-left py-2 px-2">Id</th>
               <th className="text-left py-2 px-2">Constelação</th>
               <th className="text-left py-2 px-2">Posição</th>
+              <th className="text-center py-2 px-2" title="Magnitude aparente visual (menor = mais brilhante)">
+                Magnitude (mv)
+              </th>
               <th className="text-center py-2 px-2">Grau de Orbe</th>
               <th className="text-left py-2 px-2">Conjunções no Mapa Atual</th>
               <th className="text-right py-2 px-3">Ações</th>
@@ -408,7 +517,8 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
                       />
                     ) : (
                       <span className={activeConjs.length > 0 ? 'text-[var(--twk-gold)] font-semibold' : ''}>
-                        {activeConjs.length > 0 ? '★ ' : ''}{s.nome}
+                        {activeConjs.length > 0 ? '★ ' : ''}
+                        {s.nome}
                       </span>
                     )}
                   </td>
@@ -417,7 +527,7 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
                       <input
                         value={editDraft.starId}
                         onChange={(e) => setEditDraft({ ...editDraft, starId: e.target.value })}
-                        className="w-16 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)]"
+                        className="w-14 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)]"
                       />
                     ) : (
                       s.starId
@@ -434,36 +544,86 @@ export const FixedStarsManager: React.FC<FixedStarsManagerProps> = ({
                       s.constelacao
                     )}
                   </td>
-                  <td className="py-1.5 px-2 font-mono-deg">
+                  <td className="py-1.5 px-2 font-mono-deg whitespace-nowrap">
                     {isEditing ? (
                       <input
                         value={editDraft.posicao}
                         onChange={(e) => setEditDraft({ ...editDraft, posicao: e.target.value })}
-                        className="w-28 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)]"
+                        className="w-24 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)]"
                       />
                     ) : (
                       s.posicao
                     )}
                   </td>
-                  <td className="py-1.5 px-2 text-center font-mono-deg">
+                  <td className="py-1.5 px-2 text-center font-mono-deg whitespace-nowrap">
                     {isEditing ? (
                       <input
                         type="number"
-                        step="0.1"
+                        step="0.01"
+                        value={editDraft.magnitude ?? ''}
+                        onChange={(e) => {
+                          const mv = e.target.value === '' ? undefined : Number(e.target.value);
+                          const autoOrb =
+                            mv !== undefined && Number.isFinite(mv) && editDraft.orbAuto !== false
+                              ? computeProportionalStarOrb(
+                                  mv,
+                                  Math.min(magBounds.minMag, mv),
+                                  Math.max(magBounds.maxMag, mv)
+                                )
+                              : editDraft.grauDeOrbe;
+                          setEditDraft({ ...editDraft, magnitude: mv, grauDeOrbe: autoOrb });
+                        }}
+                        className="w-16 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] text-center"
+                      />
+                    ) : typeof s.magnitude === 'number' ? (
+                      <span className={s.magnitude <= 1.0 ? 'text-[var(--twk-gold)] font-semibold' : ''}>
+                        {s.magnitude > 0 ? `+${s.magnitude.toFixed(2)}` : s.magnitude.toFixed(2)}
+                      </span>
+                    ) : (
+                      <span className="text-[var(--twk-text-muted)]">—</span>
+                    )}
+                  </td>
+                  <td className="py-1.5 px-2 text-center font-mono-deg whitespace-nowrap">
+                    {isEditing ? (
+                      <input
+                        type="number"
+                        step="0.01"
                         value={editDraft.grauDeOrbe}
-                        onChange={(e) => setEditDraft({ ...editDraft, grauDeOrbe: Number(e.target.value) })}
+                        onChange={(e) =>
+                          setEditDraft({
+                            ...editDraft,
+                            grauDeOrbe: Number(e.target.value),
+                            orbAuto: false,
+                          })
+                        }
                         className="w-16 px-1.5 py-0.5 rounded bg-[var(--twk-surface)] border border-[var(--twk-border)] text-center"
                       />
                     ) : (
-                      `${s.grauDeOrbe.toFixed(1)}°`
+                      <span title={s.orbAuto !== false ? 'Calculado automaticamente pela magnitude' : 'Orbe definido manualmente'}>
+                        {s.grauDeOrbe.toFixed(2)}°
+                        {s.orbAuto === false && (
+                          <span className="ml-1 text-[9px] text-sky-400">man</span>
+                        )}
+                      </span>
                     )}
                   </td>
                   <td className="py-1.5 px-2 text-[11px]">
                     {activeConjs.length > 0 ? (
                       <div className="flex flex-wrap gap-1">
-                        {activeConjs.map((lbl, idx) => (
-                          <span key={idx} className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-medium">
-                            ☌ {lbl}
+                        {activeConjs.map((c, idx) => (
+                          <span
+                            key={idx}
+                            title={c.predominanceReason ?? `Pontuação: ${c.predominanceScore} pts`}
+                            className={`px-1.5 py-0.5 rounded font-medium ${
+                              c.multipleCount > 1 && c.isPredominant
+                                ? 'bg-amber-500/30 border border-amber-400/60 text-amber-200'
+                                : c.multipleCount > 1
+                                  ? 'bg-[var(--twk-surface-3)] text-[var(--twk-text-muted)]'
+                                  : 'bg-amber-500/20 text-amber-300'
+                            }`}
+                          >
+                            ☌ {c.targetGlyph} {c.targetLabel} ({formatOrb(c.orb)})
+                            {c.multipleCount > 1 && (c.isPredominant ? ' · ★ Predom.' : ' · sec.')}
                           </span>
                         ))}
                       </div>

@@ -289,48 +289,61 @@ export const DEFAULT_ARABIC_PARTS: ArabicPartDefinition[] = [
 ];
 
 /**
- * Curated traditional Behenian & Royal Fixed Stars (Tropical positions ~2026 epoch).
- * Users can freely edit, add, delete, or replace via CSV/XLSX import!
+ * Curated traditional Behenian, Royal & Classical Fixed Stars (Tropical positions ~2026 epoch).
+ * Apparent visual magnitudes (mv) follow Hipparcos / Yale Bright Star values.
+ * Default `grauDeOrbe` is calculated proportionally by TWK from Sirius (-1.46 -> 2.50°)
+ * down to Terebellum (ω Sagittarii, +4.70 -> 0.75°).
  */
-export const DEFAULT_FIXED_STARS: FixedStarEntry[] = [
-  { id: 'fs-algenib', nome: 'Algenib', starId: 'γ', constelacao: 'Pegasus', posicao: "Ari 9°31'", grauDeOrbe: 1.5, latitude: 12.6, magnitude: 2.8, nature: 'Marte / Mercúrio' },
-  { id: 'fs-alpheratz', nome: 'Alpheratz', starId: 'α', constelacao: 'Andromeda', posicao: "Ari 14°40'", grauDeOrbe: 2.0, latitude: 25.7, magnitude: 2.1, nature: 'Júpiter / Vênus' },
-  { id: 'fs-baten-kaitos', nome: 'Baten Kaitos', starId: 'ζ', constelacao: 'Cetus', posicao: "Ari 22°19'", grauDeOrbe: 1.2, latitude: -20.3, magnitude: 3.7, nature: 'Saturno' },
-  { id: 'fs-mirach', nome: 'Mirach', starId: 'β', constelacao: 'Andromeda', posicao: "Tau 0°46'", grauDeOrbe: 1.5, latitude: 25.9, magnitude: 2.1, nature: 'Vênus' },
-  { id: 'fs-hamal', nome: 'Hamal', starId: 'α', constelacao: 'Aries', posicao: "Tau 8°01'", grauDeOrbe: 2.0, latitude: 10.0, magnitude: 2.0, nature: 'Marte / Saturno' },
-  { id: 'fs-algol', nome: 'Algol', starId: 'β', constelacao: 'Perseus', posicao: "Tau 26°32'", grauDeOrbe: 2.2, latitude: 22.4, magnitude: 2.1, nature: 'Saturno / Júpiter' },
-  { id: 'fs-alcyone', nome: 'Alcyone (Plêiades)', starId: 'η', constelacao: 'Taurus', posicao: "Gem 0°21'", grauDeOrbe: 1.8, latitude: 4.0, magnitude: 2.9, nature: 'Lua / Marte' },
-  { id: 'fs-aldebaran', nome: 'Aldebaran', starId: 'α', constelacao: 'Taurus', posicao: "Gem 10°09'", grauDeOrbe: 2.5, latitude: -5.5, magnitude: 0.9, nature: 'Marte (Estrela Real)' },
-  { id: 'fs-rigel', nome: 'Rigel', starId: 'β', constelacao: 'Orion', posicao: "Gem 17°11'", grauDeOrbe: 2.2, latitude: -31.1, magnitude: 0.1, nature: 'Júpiter / Marte' },
-  { id: 'fs-bellatrix', nome: 'Bellatrix', starId: 'γ', constelacao: 'Orion', posicao: "Gem 21°19'", grauDeOrbe: 1.5, latitude: -16.8, magnitude: 1.6, nature: 'Marte / Mercúrio' },
-  { id: 'fs-capella', nome: 'Capella', starId: 'α', constelacao: 'Auriga', posicao: "Gem 22°13'", grauDeOrbe: 2.2, latitude: 22.9, magnitude: 0.1, nature: 'Marte / Mercúrio' },
-  { id: 'fs-betelgeuse', nome: 'Betelgeuse', starId: 'α', constelacao: 'Orion', posicao: "Gem 29°07'", grauDeOrbe: 2.2, latitude: -16.0, magnitude: 0.5, nature: 'Marte / Mercúrio' },
-  { id: 'fs-sirius', nome: 'Sirius', starId: 'α', constelacao: 'Canis Major', posicao: "Can 14°27'", grauDeOrbe: 2.5, latitude: -39.6, magnitude: -1.5, nature: 'Júpiter / Marte' },
-  { id: 'fs-castor', nome: 'Castor', starId: 'α', constelacao: 'Gemini', posicao: "Can 20°36'", grauDeOrbe: 1.8, latitude: 10.1, magnitude: 1.6, nature: 'Mercúrio' },
-  { id: 'fs-pollux', nome: 'Pollux', starId: 'β', constelacao: 'Gemini', posicao: "Can 23°35'", grauDeOrbe: 1.8, latitude: 6.7, magnitude: 1.1, nature: 'Marte' },
-  { id: 'fs-procyon', nome: 'Procyon', starId: 'α', constelacao: 'Canis Minor', posicao: "Can 26°09'", grauDeOrbe: 2.0, latitude: -16.0, magnitude: 0.4, nature: 'Mercúrio / Marte' },
-  { id: 'fs-praesepe', nome: 'Praesepe', starId: 'M44', constelacao: 'Cancer', posicao: "Leo 7°42'", grauDeOrbe: 1.5, latitude: 1.5, magnitude: 3.1, nature: 'Marte / Lua' },
-  { id: 'fs-alphard', nome: 'Alphard', starId: 'α', constelacao: 'Hydra', posicao: "Leo 27°39'", grauDeOrbe: 1.5, latitude: -22.4, magnitude: 2.0, nature: 'Saturno / Vênus' },
-  { id: 'fs-regulus', nome: 'Regulus', starId: 'α', constelacao: 'Leo', posicao: "Vir 0°11'", grauDeOrbe: 2.5, latitude: 0.5, magnitude: 1.4, nature: 'Marte / Júpiter (Estrela Real)' },
-  { id: 'fs-denebola', nome: 'Denebola', starId: 'β', constelacao: 'Leo', posicao: "Vir 21°59'", grauDeOrbe: 1.8, latitude: 12.3, magnitude: 2.1, nature: 'Saturno / Vênus' },
-  { id: 'fs-vindemiatrix', nome: 'Vindemiatrix', starId: 'ε', constelacao: 'Virgo', posicao: "Lib 10°18'", grauDeOrbe: 1.5, latitude: 16.2, magnitude: 2.8, nature: 'Saturno / Mercúrio' },
-  { id: 'fs-algorab', nome: 'Algorab', starId: 'δ', constelacao: 'Corvus', posicao: "Lib 13°49'", grauDeOrbe: 1.5, latitude: -12.2, magnitude: 2.9, nature: 'Marte / Saturno' },
-  { id: 'fs-spica', nome: 'Spica', starId: 'α', constelacao: 'Virgo', posicao: "Lib 24°12'", grauDeOrbe: 2.5, latitude: -2.1, magnitude: 1.0, nature: 'Vênus / Marte' },
-  { id: 'fs-arcturus', nome: 'Arcturus', starId: 'α', constelacao: 'Boötes', posicao: "Lib 24°36'", grauDeOrbe: 2.5, latitude: 30.7, magnitude: -0.1, nature: 'Marte / Júpiter' },
-  { id: 'fs-alphecca', nome: 'Alphecca', starId: 'α', constelacao: 'Corona Borealis', posicao: "Sco 12°39'", grauDeOrbe: 1.8, latitude: 44.3, magnitude: 2.2, nature: 'Vênus / Mercúrio' },
-  { id: 'fs-zubenelgenubi', nome: 'Zubenelgenubi', starId: 'α', constelacao: 'Libra', posicao: "Sco 15°27'", grauDeOrbe: 1.5, latitude: 0.3, magnitude: 2.8, nature: 'Saturno / Marte' },
-  { id: 'fs-zubeneschamali', nome: 'Zubeneschamali', starId: 'β', constelacao: 'Libra', posicao: "Sco 19°44'", grauDeOrbe: 1.5, latitude: 8.5, magnitude: 2.6, nature: 'Júpiter / Mercúrio' },
-  { id: 'fs-antares', nome: 'Antares', starId: 'α', constelacao: 'Scorpius', posicao: "Sag 10°08'", grauDeOrbe: 2.5, latitude: -4.6, magnitude: 1.0, nature: 'Marte / Júpiter (Estrela Real)' },
-  { id: 'fs-ras-alhague', nome: 'Ras Alhague', starId: 'α', constelacao: 'Ophiuchus', posicao: "Sag 22°49'", grauDeOrbe: 1.5, latitude: 35.8, magnitude: 2.1, nature: 'Saturno / Vênus' },
-  { id: 'fs-vega', nome: 'Vega', starId: 'α', constelacao: 'Lyra', posicao: "Cap 15°41'", grauDeOrbe: 2.2, latitude: 61.7, magnitude: 0.0, nature: 'Vênus / Mercúrio' },
-  { id: 'fs-altair', nome: 'Altair', starId: 'α', constelacao: 'Aquila', posicao: "Aqu 2°08'", grauDeOrbe: 2.0, latitude: 29.3, magnitude: 0.8, nature: 'Marte / Júpiter' },
-  { id: 'fs-deneb-algedi', nome: 'Deneb Algedi', starId: 'δ', constelacao: 'Capricornus', posicao: "Aqu 23°54'", grauDeOrbe: 1.5, latitude: -2.6, magnitude: 2.9, nature: 'Saturno / Júpiter' },
-  { id: 'fs-fomalhaut', nome: 'Fomalhaut', starId: 'α', constelacao: 'Piscis Austrinus', posicao: "Pis 4°13'", grauDeOrbe: 2.5, latitude: -21.1, magnitude: 1.2, nature: 'Vênus / Mercúrio (Estrela Real)' },
-  { id: 'fs-deneb-adige', nome: 'Deneb Adige', starId: 'α', constelacao: 'Cygnus', posicao: "Pis 5°42'", grauDeOrbe: 2.0, latitude: 59.9, magnitude: 1.3, nature: 'Vênus / Mercúrio' },
-  { id: 'fs-achernar', nome: 'Achernar', starId: 'α', constelacao: 'Eridanus', posicao: "Pis 15°40'", grauDeOrbe: 2.0, latitude: -59.4, magnitude: 0.5, nature: 'Júpiter' },
-  { id: 'fs-markab', nome: 'Markab', starId: 'α', constelacao: 'Pegasus', posicao: "Pis 23°51'", grauDeOrbe: 1.8, latitude: 19.4, magnitude: 2.5, nature: 'Marte / Mercúrio' },
-  { id: 'fs-scheat', nome: 'Scheat', starId: 'β', constelacao: 'Pegasus', posicao: "Pis 29°44'", grauDeOrbe: 1.8, latitude: 31.1, magnitude: 2.4, nature: 'Marte / Mercúrio' },
+const RAW_DEFAULT_FIXED_STARS: Array<Omit<FixedStarEntry, 'grauDeOrbe' | 'orbAuto'> & { magnitude: number }> = [
+  { id: 'fs-algenib', nome: 'Algenib', starId: 'γ', constelacao: 'Pegasus', posicao: "Ari 9°31'", latitude: 12.6, magnitude: 2.83, nature: 'Marte / Mercúrio' },
+  { id: 'fs-alpheratz', nome: 'Alpheratz', starId: 'α', constelacao: 'Andromeda', posicao: "Ari 14°40'", latitude: 25.7, magnitude: 2.06, nature: 'Júpiter / Vênus' },
+  { id: 'fs-baten-kaitos', nome: 'Baten Kaitos', starId: 'ζ', constelacao: 'Cetus', posicao: "Ari 22°19'", latitude: -20.3, magnitude: 3.73, nature: 'Saturno' },
+  { id: 'fs-mirach', nome: 'Mirach', starId: 'β', constelacao: 'Andromeda', posicao: "Tau 0°46'", latitude: 25.9, magnitude: 2.05, nature: 'Vênus' },
+  { id: 'fs-hamal', nome: 'Hamal', starId: 'α', constelacao: 'Aries', posicao: "Tau 8°01'", latitude: 10.0, magnitude: 2.0, nature: 'Marte / Saturno' },
+  { id: 'fs-algol', nome: 'Algol', starId: 'β', constelacao: 'Perseus', posicao: "Tau 26°32'", latitude: 22.4, magnitude: 2.12, nature: 'Saturno / Júpiter' },
+  { id: 'fs-alcyone', nome: 'Alcyone (Plêiades)', starId: 'η', constelacao: 'Taurus', posicao: "Gem 0°21'", latitude: 4.0, magnitude: 2.87, nature: 'Lua / Marte' },
+  { id: 'fs-aldebaran', nome: 'Aldebaran', starId: 'α', constelacao: 'Taurus', posicao: "Gem 10°09'", latitude: -5.5, magnitude: 0.86, nature: 'Marte (Estrela Real)' },
+  { id: 'fs-rigel', nome: 'Rigel', starId: 'β', constelacao: 'Orion', posicao: "Gem 17°11'", latitude: -31.1, magnitude: 0.13, nature: 'Júpiter / Marte' },
+  { id: 'fs-bellatrix', nome: 'Bellatrix', starId: 'γ', constelacao: 'Orion', posicao: "Gem 21°19'", latitude: -16.8, magnitude: 1.64, nature: 'Marte / Mercúrio' },
+  { id: 'fs-capella', nome: 'Capella', starId: 'α', constelacao: 'Auriga', posicao: "Gem 22°13'", latitude: 22.9, magnitude: 0.08, nature: 'Marte / Mercúrio' },
+  { id: 'fs-betelgeuse', nome: 'Betelgeuse', starId: 'α', constelacao: 'Orion', posicao: "Gem 29°07'", latitude: -16.0, magnitude: 0.5, nature: 'Marte / Mercúrio' },
+  { id: 'fs-sirius', nome: 'Sirius', starId: 'α', constelacao: 'Canis Major', posicao: "Can 14°27'", latitude: -39.6, magnitude: -1.46, nature: 'Júpiter / Marte' },
+  { id: 'fs-castor', nome: 'Castor', starId: 'α', constelacao: 'Gemini', posicao: "Can 20°36'", latitude: 10.1, magnitude: 1.58, nature: 'Mercúrio' },
+  { id: 'fs-pollux', nome: 'Pollux', starId: 'β', constelacao: 'Gemini', posicao: "Can 23°35'", latitude: 6.7, magnitude: 1.14, nature: 'Marte' },
+  { id: 'fs-procyon', nome: 'Procyon', starId: 'α', constelacao: 'Canis Minor', posicao: "Can 26°09'", latitude: -16.0, magnitude: 0.34, nature: 'Mercúrio / Marte' },
+  { id: 'fs-praesepe', nome: 'Praesepe', starId: 'M44', constelacao: 'Cancer', posicao: "Leo 7°42'", latitude: 1.5, magnitude: 3.1, nature: 'Marte / Lua' },
+  { id: 'fs-alphard', nome: 'Alphard', starId: 'α', constelacao: 'Hydra', posicao: "Leo 27°39'", latitude: -22.4, magnitude: 1.98, nature: 'Saturno / Vênus' },
+  { id: 'fs-regulus', nome: 'Regulus', starId: 'α', constelacao: 'Leo', posicao: "Vir 0°11'", latitude: 0.5, magnitude: 1.36, nature: 'Marte / Júpiter (Estrela Real)' },
+  { id: 'fs-denebola', nome: 'Denebola', starId: 'β', constelacao: 'Leo', posicao: "Vir 21°59'", latitude: 12.3, magnitude: 2.14, nature: 'Saturno / Vênus' },
+  { id: 'fs-vindemiatrix', nome: 'Vindemiatrix', starId: 'ε', constelacao: 'Virgo', posicao: "Lib 10°18'", latitude: 16.2, magnitude: 2.83, nature: 'Saturno / Mercúrio' },
+  { id: 'fs-algorab', nome: 'Algorab', starId: 'δ', constelacao: 'Corvus', posicao: "Lib 13°49'", latitude: -12.2, magnitude: 2.95, nature: 'Marte / Saturno' },
+  { id: 'fs-spica', nome: 'Spica', starId: 'α', constelacao: 'Virgo', posicao: "Lib 24°12'", latitude: -2.1, magnitude: 0.97, nature: 'Vênus / Marte' },
+  { id: 'fs-arcturus', nome: 'Arcturus', starId: 'α', constelacao: 'Boötes', posicao: "Lib 24°36'", latitude: 30.7, magnitude: -0.05, nature: 'Marte / Júpiter' },
+  { id: 'fs-alphecca', nome: 'Alphecca', starId: 'α', constelacao: 'Corona Borealis', posicao: "Sco 12°39'", latitude: 44.3, magnitude: 2.23, nature: 'Vênus / Mercúrio' },
+  { id: 'fs-zubenelgenubi', nome: 'Zubenelgenubi', starId: 'α', constelacao: 'Libra', posicao: "Sco 15°27'", latitude: 0.3, magnitude: 2.75, nature: 'Saturno / Marte' },
+  { id: 'fs-zubeneschamali', nome: 'Zubeneschamali', starId: 'β', constelacao: 'Libra', posicao: "Sco 19°44'", latitude: 8.5, magnitude: 2.61, nature: 'Júpiter / Mercúrio' },
+  { id: 'fs-antares', nome: 'Antares', starId: 'α', constelacao: 'Scorpius', posicao: "Sag 10°08'", latitude: -4.6, magnitude: 0.96, nature: 'Marte / Júpiter (Estrela Real)' },
+  { id: 'fs-ras-alhague', nome: 'Ras Alhague', starId: 'α', constelacao: 'Ophiuchus', posicao: "Sag 22°49'", latitude: 35.8, magnitude: 2.07, nature: 'Saturno / Vênus' },
+  { id: 'fs-vega', nome: 'Vega', starId: 'α', constelacao: 'Lyra', posicao: "Cap 15°41'", latitude: 61.7, magnitude: 0.03, nature: 'Vênus / Mercúrio' },
+  { id: 'fs-terebellum', nome: 'Terebellum', starId: 'ω', constelacao: 'Sagittarius', posicao: "Cap 26°12'", latitude: -3.5, magnitude: 4.7, nature: 'Vênus / Saturno' },
+  { id: 'fs-altair', nome: 'Altair', starId: 'α', constelacao: 'Aquila', posicao: "Aqu 2°08'", latitude: 29.3, magnitude: 0.76, nature: 'Marte / Júpiter' },
+  { id: 'fs-deneb-algedi', nome: 'Deneb Algedi', starId: 'δ', constelacao: 'Capricornus', posicao: "Aqu 23°54'", latitude: -2.6, magnitude: 2.87, nature: 'Saturno / Júpiter' },
+  { id: 'fs-fomalhaut', nome: 'Fomalhaut', starId: 'α', constelacao: 'Piscis Austrinus', posicao: "Pis 4°13'", latitude: -21.1, magnitude: 1.16, nature: 'Vênus / Mercúrio (Estrela Real)' },
+  { id: 'fs-deneb-adige', nome: 'Deneb Adige', starId: 'α', constelacao: 'Cygnus', posicao: "Pis 5°42'", latitude: 59.9, magnitude: 1.25, nature: 'Vênus / Mercúrio' },
+  { id: 'fs-achernar', nome: 'Achernar', starId: 'α', constelacao: 'Eridanus', posicao: "Pis 15°40'", latitude: -59.4, magnitude: 0.46, nature: 'Júpiter' },
+  { id: 'fs-markab', nome: 'Markab', starId: 'α', constelacao: 'Pegasus', posicao: "Pis 23°51'", latitude: 19.4, magnitude: 2.49, nature: 'Marte / Mercúrio' },
+  { id: 'fs-scheat', nome: 'Scheat', starId: 'β', constelacao: 'Pegasus', posicao: "Pis 29°44'", latitude: 31.1, magnitude: 2.42, nature: 'Marte / Mercúrio' },
 ];
+
+export const DEFAULT_FIXED_STARS: FixedStarEntry[] = (() => {
+  const minMag = -1.46; // Sirius -> 2.50°
+  const maxMag = 4.7;   // Terebellum (ω Sagittarii) -> 0.75°
+  return RAW_DEFAULT_FIXED_STARS.map((s) => {
+    const ratio = Math.max(0, Math.min(1, (maxMag - s.magnitude) / (maxMag - minMag)));
+    const orb = Math.round((0.75 + ratio * (2.5 - 0.75)) * 100) / 100;
+    return { ...s, grauDeOrbe: orb, orbAuto: true };
+  });
+})();
 
 export const LUNAR_MANSIONS: LunarMansionInfo[] = [
   { number: 1, arabicName: 'Al-Sharatain', portugueseName: 'Os Dois Sinais', startDeg: 0, endDeg: 12.857, quality: 'Viagens, inícios enérgicos, medicina' },

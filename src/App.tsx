@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   CalendarClock,
+  ChevronDown,
   Compass,
   FolderHeart,
   Globe,
@@ -134,6 +135,7 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showNewTabMenu, setShowNewTabMenu] = useState(false);
+  const [showOtherHousesMenu, setShowOtherHousesMenu] = useState(false);
   const [timePauseSignal, setTimePauseSignal] = useState(0);
   const [shareModalState, setShareModalState] = useState<{
     open: boolean;
@@ -540,11 +542,14 @@ export default function App() {
 
         {/* Center/Right: House System Quick Switch (Placidus / Regiomontanus highlighted) + Tools */}
         <div className="flex items-center gap-1.5 shrink-0">
-          {/* Quick House System Selector */}
-          <div className="hidden xl:flex items-center bg-[var(--twk-surface-2)] border border-[var(--twk-border)] rounded-md p-0.5 text-[11px]">
+          {/* Compact House System Quick Switch (zero wasted whitespace!) */}
+          <div className="hidden lg:flex items-center bg-[var(--twk-surface-2)] border border-[var(--twk-border)] rounded-md p-0.5 text-[11px] shrink-0">
             <button
-              onClick={() => handleUpdateSettings({ houseSystem: 'placidus', presetId: 'custom' })}
-              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+              onClick={() => {
+                setShowOtherHousesMenu(false);
+                handleUpdateSettings({ houseSystem: 'placidus', presetId: 'custom' });
+              }}
+              className={`px-2 py-0.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
                 settings.houseSystem === 'placidus'
                   ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
                   : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
@@ -554,8 +559,11 @@ export default function App() {
               Placidus
             </button>
             <button
-              onClick={() => handleUpdateSettings({ houseSystem: 'regiomontanus', presetId: 'custom' })}
-              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
+              onClick={() => {
+                setShowOtherHousesMenu(false);
+                handleUpdateSettings({ houseSystem: 'regiomontanus', presetId: 'custom' });
+              }}
+              className={`px-2 py-0.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
                 settings.houseSystem === 'regiomontanus'
                   ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
                   : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
@@ -564,36 +572,64 @@ export default function App() {
             >
               Regiomontanus
             </button>
-            <select
-              value={
-                settings.houseSystem === 'placidus' || settings.houseSystem === 'regiomontanus'
-                  ? ''
-                  : settings.houseSystem
-              }
-              onChange={(e) => {
-                if (e.target.value) {
-                  handleUpdateSettings({
-                    houseSystem: e.target.value as HouseSystemId,
-                    presetId: 'custom',
-                  });
-                }
-              }}
-              title="Outros sistemas de casas tradicionais"
-              className={`bg-transparent px-1.5 py-0.5 outline-none cursor-pointer ${
-                settings.houseSystem !== 'placidus' && settings.houseSystem !== 'regiomontanus'
-                  ? 'text-[var(--twk-gold)] font-semibold'
-                  : 'text-[var(--twk-text-muted)]'
-              }`}
-            >
-              <option value="" disabled className="bg-[var(--twk-surface)] text-[var(--twk-text-muted)]">
-                Outros ▾
-              </option>
-              {HOUSE_SYSTEMS.filter((h) => !h.featured).map((h) => (
-                <option key={h.id} value={h.id} className="bg-[var(--twk-surface)] text-[var(--twk-text)]">
-                  {h.namePt}
-                </option>
-              ))}
-            </select>
+
+            <div className="relative">
+              {(() => {
+                const otherSelected = HOUSE_SYSTEMS.find(
+                  (h) => !h.featured && h.id === settings.houseSystem
+                );
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setShowOtherHousesMenu((v) => !v)}
+                    title="Outros sistemas de casas tradicionais"
+                    className={`px-2 py-0.5 rounded cursor-pointer transition-colors flex items-center gap-1 whitespace-nowrap ${
+                      otherSelected
+                        ? 'bg-[var(--twk-gold)] text-[#0b0e14] font-semibold'
+                        : 'text-[var(--twk-text-muted)] hover:text-[var(--twk-text)]'
+                    }`}
+                  >
+                    <span>{otherSelected ? otherSelected.namePt.split(' (')[0] : 'Outros'}</span>
+                    <ChevronDown className="w-3 h-3 shrink-0" />
+                  </button>
+                );
+              })()}
+
+              {showOtherHousesMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setShowOtherHousesMenu(false)}
+                  />
+                  <div className="absolute right-0 top-full mt-1.5 w-56 rounded-lg twk-card shadow-2xl z-40 p-1 space-y-0.5 text-xs">
+                    {HOUSE_SYSTEMS.filter((h) => !h.featured).map((h) => {
+                      const active = settings.houseSystem === h.id;
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => {
+                            handleUpdateSettings({
+                              houseSystem: h.id as HouseSystemId,
+                              presetId: 'custom',
+                            });
+                            setShowOtherHousesMenu(false);
+                          }}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-md cursor-pointer transition-colors flex items-center justify-between ${
+                            active
+                              ? 'bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] font-semibold'
+                              : 'text-[var(--twk-text)] hover:bg-[var(--twk-surface-2)]'
+                          }`}
+                        >
+                          <span>{h.namePt}</span>
+                          {active && <span className="text-[10px]">✓</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           {/* Circular vs Square chart toggle */}

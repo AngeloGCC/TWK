@@ -8,6 +8,7 @@ import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, DEFAULT_TEMPERAMENT_CONFIG, TERM
 import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
 import { scanElectionalWindows } from '../elections';
 import { getSwissEph } from '../ephemeris';
+import { computeFixedStarConjunctions, computeProportionalStarOrb } from '../fixedStars';
 import { formatFixedStarPosition, norm360, parseZodiacString, signedAngleDiff, toZodiacPosition } from '../math';
 import {
   computeAlmutenFiguris,
@@ -609,11 +610,140 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
     const cancelRes = computeTemperament(mockCancellation, { ...DEFAULT_TEMPERAMENT_CONFIG, method: 'lilly_classic' });
     assertConsistentTemperament(cancelRes);
 
-    for (const method of ['twk_weighted', 'lilly_classic', 'greenbaum_ptolemy', 'frawley_applied', 'bonatti_medieval', 'zoller_medieval'] as const) {
+    // Verify TWK excludes sextiles from secondary aspects, while including conjunction/opposition/square/trine
+    const mockSextileVsTrine = {
+      ...natal,
+      ascendant: toZodiacPosition(150), // Virgo (-calor, -umidez)
+      planets: natal.planets.map((p) => ({ ...p, house: 5 })),
+      aspects: [
+        {
+          id: 'asp-sextile-test',
+          pointA: 'sun',
+          pointB: 'mars',
+          labelA: 'Sol',
+          labelB: 'Marte',
+          glyphA: '☉',
+          glyphB: '♂',
+          type: 'sextile' as const,
+          angle: 60,
+          orb: 1.0,
+          maxOrb: 6,
+          applying: true,
+          exactness: 0.9,
+          reception: null,
+          mutualReception: false,
+          bySign: true,
+        },
+        {
+          id: 'asp-trine-test',
+          pointA: 'sun',
+          pointB: 'jupiter',
+          labelA: 'Sol',
+          labelB: 'Júpiter',
+          glyphA: '☉',
+          glyphB: '♃',
+          type: 'trine' as const,
+          angle: 120,
+          orb: 1.0,
+          maxOrb: 8,
+          applying: true,
+          exactness: 0.9,
+          reception: null,
+          mutualReception: false,
+          bySign: true,
+        },
+      ],
+    };
+    const sunOnlyCfg = {
+      ...DEFAULT_TEMPERAMENT_CONFIG,
+      useAscendant: false,
+      useAscRuler: false,
+      useMoonPhase: false,
+      useSunSeason: true,
+      sunIncludeSign: false,
+      sunIncludeAspects: true,
+      useStrongestPlanet: false,
+    };
+    const sextileTestRes = computeTemperament(mockSextileVsTrine, sunOnlyCfg);
+    const sunAspectsUsed = sextileTestRes.pillars[0].factors.filter((f) => !f.isMajor);
+    expect(sunAspectsUsed).toHaveLength(1);
+    expect(sunAspectsUsed[0].detail).toContain('Júpiter'); // Trine included, Sextile excluded!
+
+    // Verify TWK Equal (twk_equal) sets major variables to ±1 (e.g., Virgo ASC = -1 calor, -1 umidez)
+    const virgoEqual = computeTemperament(mockSextileVsTrine, {
+      ...cancerOnlyCfg,
+      method: 'twk_equal',
+      ascIncludeHouse1Planets: false,
+    });
+    expect(virgoEqual.calorTotal).toBe(-1);
+    expect(virgoEqual.umidezTotal).toBe(-1);
+    expect(virgoEqual.primary).toBe('melancholic');
+
+    for (const method of ['twk_weighted', 'twk_equal', 'lilly_classic', 'greenbaum_ptolemy', 'frawley_applied', 'bonatti_medieval', 'zoller_medieval'] as const) {
       const rep = computeTemperament(natal, { ...DEFAULT_TEMPERAMENT_CONFIG, method });
       assertConsistentTemperament(rep);
       expect(rep.pillars.length).toBeGreaterThanOrEqual(4);
     }
+  });
+
+  it('computes proportional Fixed Star orbs from Sirius (2.5°) to Terebellum (0.75°) and elects predominant star in multiple conjunctions', async () => {
+    const sirius = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Sirius')!;
+    const terebellum = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Terebellum')!;
+    const spica = DEFAULT_FIXED_STARS.find((s) => s.nome === 'Spica')!;
+
+    expect(terebellum).toBeDefined();
+    expect(terebellum.starId).toBe('ω');
+    expect(terebellum.constelacao).toBe('Sagittarius');
+    expect(sirius.grauDeOrbe).toBe(2.5);
+    expect(terebellum.grauDeOrbe).toBe(0.75);
+    expect(spica.grauDeOrbe).toBeGreaterThan(0.75);
+    expect(spica.grauDeOrbe).toBeLessThan(2.5);
+    expect(computeProportionalStarOrb(sirius.magnitude!)).toBe(2.5);
+    expect(computeProportionalStarOrb(terebellum.magnitude!)).toBe(0.75);
+
+    // CSV & XLSX round-trip preserves Magnitude column
+    const csvWithMag = fixedStarsToCsv([sirius, terebellum]);
+    expect(csvWithMag).toContain('Magnitude');
+    const parsedCsv = parseFixedStarsCsv(csvWithMag);
+    expect(parsedCsv[0].magnitude).toBe(sirius.magnitude);
+    expect(parsedCsv[1].magnitude).toBe(terebellum.magnitude);
+
+    // Multiple conjunction predominance test: planet near Spica (Lib 24°12') & Arcturus (Lib 24°36')
+    const base = await calculateChart(j2000Input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const planetAtSpica = base.planets.map((p) =>
+      p.id === 'sun' ? { ...p, position: toZodiacPosition(204.22) } : p // Lib 24°13' (partile Spica)
+    );
+    const res1 = computeFixedStarConjunctions(
+      DEFAULT_FIXED_STARS,
+      planetAtSpica,
+      base.cusps,
+      base.parts,
+      base.syzygy,
+      2026,
+      DEFAULT_SETTINGS
+    );
+    const sunConjs1 = res1.conjunctions.filter((c) => c.targetId === 'sun');
+    expect(sunConjs1.length).toBeGreaterThanOrEqual(2);
+    const winner1 = sunConjs1.find((c) => c.isPredominant)!;
+    expect(winner1.star.nome).toBe('Spica');
+    expect(sunConjs1.filter((c) => c.isPredominant)).toHaveLength(1);
+
+    // Now place planet partile on Arcturus (Lib 24°36') -> Arcturus becomes predominant!
+    const planetAtArcturus = base.planets.map((p) =>
+      p.id === 'sun' ? { ...p, position: toZodiacPosition(204.60) } : p
+    );
+    const res2 = computeFixedStarConjunctions(
+      DEFAULT_FIXED_STARS,
+      planetAtArcturus,
+      base.cusps,
+      base.parts,
+      base.syzygy,
+      2026,
+      DEFAULT_SETTINGS
+    );
+    const sunConjs2 = res2.conjunctions.filter((c) => c.targetId === 'sun');
+    const winner2 = sunConjs2.find((c) => c.isPredominant)!;
+    expect(winner2.star.nome).toBe('Arcturus');
   });
 
   it('visually drags Sun, Moon, and Ascendant to exact target degrees in real time', async () => {

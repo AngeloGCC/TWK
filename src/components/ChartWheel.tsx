@@ -107,6 +107,44 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [zoom, setZoom] = useState<number>(1);
 
+  // Ctrl key locks the outer zodiac ring stationary so planets & houses move inside a fixed zodiac!
+  const [lockedAscLon, setLockedAscLon] = useState<number | null>(null);
+  const lockedAscLonRef = useRef<number | null>(null);
+  const latestAscLonRef = useRef<number>(chart.ascendant.longitude);
+  latestAscLonRef.current = chart.ascendant.longitude;
+
+  const lockZodiac = useCallback(() => {
+    if (lockedAscLonRef.current === null) {
+      lockedAscLonRef.current = latestAscLonRef.current;
+      setLockedAscLon(latestAscLonRef.current);
+    }
+  }, []);
+
+  const unlockZodiac = useCallback(() => {
+    if (lockedAscLonRef.current !== null) {
+      lockedAscLonRef.current = null;
+      setLockedAscLon(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Control') lockZodiac();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Control') unlockZodiac();
+    };
+    const onBlur = () => unlockZodiac();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [lockZodiac, unlockZodiac]);
+
   // Interactive visual planet / angle dragging state
   const canDragTime = Boolean(swe && onDragChartTime);
   const [dragHud, setDragHud] = useState<{
@@ -118,6 +156,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     deltaDeg: number;
     deltaSeconds: number;
     fineMode: boolean;
+    zodiacLocked: boolean;
   } | null>(null);
 
   const dragRef = useRef<{
@@ -138,7 +177,13 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   } | null>(null);
   const suppressClickRef = useRef(false);
   const rafRef = useRef<number | null>(null);
-  const pendingDragUpdateRef = useRef<{ input: ChartInput; deltaDeg: number; deltaSeconds: number; fineMode: boolean } | null>(null);
+  const pendingDragUpdateRef = useRef<{
+    input: ChartInput;
+    deltaDeg: number;
+    deltaSeconds: number;
+    fineMode: boolean;
+    zodiacLocked: boolean;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
@@ -146,10 +191,9 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     };
   }, []);
 
-  // Landscape-fitted viewBox: maximizes wheel vertical diameter (~88% of viewport height)
-  // while preserving generous left/right wings for Fixed Star labels without shrinking the wheel!
-  const vbWidth = 920;
-  const vbHeight = 760;
+  // Spacious viewBox with dedicated wings so star/angle labels never clip or overlap
+  const vbWidth = 1020;
+  const vbHeight = 820;
   const cx = vbWidth / 2;
   const cy = vbHeight / 2;
 
@@ -215,6 +259,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
       }
       // Re-anchor angle at activation moment for zero initial jump
       st.prevPointerAngleSvg = clientToSvgAngle(e.clientX, e.clientY);
+      if (e.ctrlKey) lockZodiac();
       setDragHud({
         bodyId: st.bodyId,
         label: st.label,
@@ -224,9 +269,13 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
         deltaDeg: 0,
         deltaSeconds: 0,
         fineMode: e.shiftKey,
+        zodiacLocked: e.ctrlKey || lockedAscLonRef.current !== null,
       });
       return;
     }
+
+    if (e.ctrlKey) lockZodiac();
+    else unlockZodiac();
 
     const curAngle = clientToSvgAngle(e.clientX, e.clientY);
     const stepSvg = signedAngleDiff(st.prevPointerAngleSvg, curAngle);
@@ -252,6 +301,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
       deltaDeg: st.accumulatedDeltaDeg,
       deltaSeconds: sol.deltaSeconds,
       fineMode: e.shiftKey,
+      zodiacLocked: e.ctrlKey || lockedAscLonRef.current !== null,
     };
 
     if (rafRef.current === null) {
@@ -270,6 +320,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
           deltaDeg: pending.deltaDeg,
           deltaSeconds: pending.deltaSeconds,
           fineMode: pending.fineMode,
+          zodiacLocked: pending.zodiacLocked,
         });
       });
     }
@@ -294,19 +345,22 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   };
 
   const isMultiWheel = Boolean(secondaryChart);
-  const ascLon = chart.ascendant.longitude;
+  // When Ctrl is held, freeze the zodiac wheel orientation so signs stay stationary
+  const ascLon = lockedAscLon ?? chart.ascendant.longitude;
 
-  // Generous radii for effortless, high-legibility reading
-  const rOuter = 330;
-  const rZodiacInner = 282;
-  const rTermsInner = chart.settings.showTermsRing ? 256 : rZodiacInner;
-  const rOuterRing3 = quaternaryChart ? 236 : rTermsInner;
-  const rOuterRing2 = tertiaryChart ? 212 : rOuterRing3;
-  const rSecondaryRing = secondaryChart ? 224 : rTermsInner;
-  const rPlanetTrack = secondaryChart ? 174 : rTermsInner - 36;
-  const rPartTrack = rPlanetTrack - 46;
-  const rHouseInner = isMultiWheel ? 116 : 136;
-  const rStarRim = 352;
+  // Carefully separated concentric tracks — zero overlap between signs, planets, degrees, parts, house numbers & stars
+  const rOuter = 314;
+  const rZodiacInner = 268;
+  const rTermsInner = chart.settings.showTermsRing ? 244 : rZodiacInner;
+  const rOuterRing3 = quaternaryChart ? 228 : rTermsInner;
+  const rOuterRing2 = tertiaryChart ? 204 : rOuterRing3;
+  const rSecondaryRing = secondaryChart ? 216 : rTermsInner;
+  const rPlanetTrack = secondaryChart ? 174 : rTermsInner - 32;
+  const rHouseInner = isMultiWheel ? 98 : 112;
+  const rHouseNumOuter = rHouseInner + 22;
+  const rPartTrack = rHouseNumOuter + 15;
+  const rAngleBadge = rOuter + 18;
+  const rStarRim = rOuter + 44;
 
   const palette = useMemo(
     () =>
@@ -340,19 +394,19 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     [theme]
   );
 
-  // Planets spread on primary ring (generous spacing for bold glyphs)
+  // Planets spread on primary ring with generous angular clearance so discs, glyphs & degree labels never collide
   const placedPlanets = useMemo(() => {
     return spreadAngles(
       chart.planets.map((p) => ({ rawLon: p.position.longitude, planet: p })),
-      11.0
+      isMultiWheel ? 15.0 : 13.5
     );
-  }, [chart.planets]);
+  }, [chart.planets, isMultiWheel]);
 
   const placedSecondaryPlanets = useMemo(() => {
     if (!secondaryChart) return [];
     return spreadAngles(
       secondaryChart.planets.map((p) => ({ rawLon: p.position.longitude, planet: p })),
-      9.5
+      10.5
     );
   }, [secondaryChart]);
 
@@ -360,7 +414,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     if (!tertiaryChart) return [];
     return spreadAngles(
       tertiaryChart.planets.map((p) => ({ rawLon: p.position.longitude, planet: p })),
-      8.8
+      9.5
     );
   }, [tertiaryChart]);
 
@@ -368,30 +422,20 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     if (!quaternaryChart) return [];
     return spreadAngles(
       quaternaryChart.planets.map((p) => ({ rawLon: p.position.longitude, planet: p })),
-      8.8
+      9.5
     );
   }, [quaternaryChart]);
 
   const keyParts = useMemo(() => {
     if (!chart.settings.showLotsOnWheel) return [];
-    return chart.parts.filter((p) => p.definition.id === 'fortune' || p.definition.id === 'spirit');
-  }, [chart.parts, chart.settings.showLotsOnWheel]);
-
-  const visibleStars = useMemo(() => {
-    const list = chart.fixedStarPositions.filter((fs) => {
-      if (chart.settings.showAllFixedStars) return true;
-      return chart.settings.showFixedStarsInConjunction && fs.inConjunction;
-    });
-    return spreadAngles(
-      list.map((fs) => ({
-        rawLon: fs.position.longitude,
-        star: fs.star,
-        position: fs.position,
-        inConjunction: fs.inConjunction,
-      })),
-      9.5
+    const list = chart.parts.filter(
+      (p) => p.definition.id === 'fortune' || p.definition.id === 'spirit'
     );
-  }, [chart.fixedStarPositions, chart.settings.showAllFixedStars, chart.settings.showFixedStarsInConjunction]);
+    return spreadAngles(
+      list.map((part) => ({ rawLon: part.position.longitude, part })),
+      13.0
+    );
+  }, [chart.parts, chart.settings.showLotsOnWheel]);
 
   const conjByStarId = useMemo(() => {
     const map = new Map<string, FixedStarConjunction[]>();
@@ -402,6 +446,140 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
     }
     return map;
   }, [chart.fixedStarConjunctions]);
+
+  // Unified outer rim layout for Fixed Stars + Active Moving Outer Stars (Uranus/Neptune)
+  // Prevents collisions with AC/DC/MC/IC badges and vertically relaxes overlapping text labels!
+  const placedRimItems = useMemo(() => {
+    type RimEntry =
+      | {
+          kind: 'star';
+          key: string;
+          rawLon: number;
+          star: (typeof chart.fixedStarPositions)[number]['star'];
+          position: (typeof chart.fixedStarPositions)[number]['position'];
+          inConjunction: boolean;
+          isPredominant: boolean;
+          showLabel: boolean;
+        }
+      | {
+          kind: 'outer_star';
+          key: string;
+          rawLon: number;
+          op: (typeof chart.outerPlanetPositions)[number];
+          showLabel: boolean;
+        };
+
+    const rawItems: RimEntry[] = [];
+
+    if ((chart.settings.outerPlanetMode ?? 'moving_stars') === 'moving_stars') {
+      for (const op of chart.outerPlanetPositions.filter((x) => x.active)) {
+        rawItems.push({
+          kind: 'outer_star',
+          key: `outer-moving-${op.id}`,
+          rawLon: op.position.longitude,
+          op,
+          showLabel: true,
+        });
+      }
+    }
+
+    for (const fs of chart.fixedStarPositions) {
+      const visible =
+        chart.settings.showAllFixedStars ||
+        (chart.settings.showFixedStarsInConjunction && fs.inConjunction);
+      if (!visible) continue;
+      const conjs = conjByStarId.get(fs.star.id) ?? [];
+      const isPredominant = conjs.some((c) => c.isPredominant);
+      const isSelected = selection?.kind === 'star' && selection.id === fs.star.id;
+      rawItems.push({
+        kind: 'star',
+        key: fs.star.id,
+        rawLon: fs.position.longitude,
+        star: fs.star,
+        position: fs.position,
+        inConjunction: fs.inConjunction,
+        isPredominant,
+        showLabel: fs.inConjunction || isSelected,
+      });
+    }
+
+    const spread = spreadAngles(rawItems, 11.5);
+
+    // Push rim markers slightly clear of AC / IC / DC / MC angle longitudes so they don't cover angle badges
+    const angleLons = [0, 3, 6, 9]
+      .map((i) => chart.cusps[i]?.position.longitude)
+      .filter((v): v is number => v !== undefined);
+
+    for (const item of spread) {
+      for (const aLon of angleLons) {
+        const d = signedAngleDiff(aLon, item.displayLon);
+        if (Math.abs(d) < 5.5) {
+          item.displayLon = norm360(aLon + (d >= 0 ? 5.5 : -5.5));
+        }
+      }
+    }
+
+    // Compute label anchor positions and run vertical Y-relaxation on left & right columns so labels never overlap
+    const positioned = spread.map((item) => {
+      const dispA = lonToSvgAngle(item.displayLon, ascLon);
+      const markerPos = polar(cx, cy, rStarRim - 6, dispA);
+      const baseLbl = polar(cx, cy, rStarRim + 12, dispA);
+      const side: 'right' | 'left' = baseLbl.x >= cx ? 'right' : 'left';
+      return {
+        ...item,
+        dispA,
+        markerPos,
+        labelX: side === 'right' ? Math.max(baseLbl.x, markerPos.x + 12) : Math.min(baseLbl.x, markerPos.x - 12),
+        labelY: baseLbl.y,
+        side,
+      };
+    });
+
+    const minLabelGap = 15;
+    const minY = 22;
+    const maxY = vbHeight - 22;
+    for (const side of ['left', 'right'] as const) {
+      const col = positioned
+        .filter((p) => p.showLabel && p.side === side)
+        .sort((a, b) => a.labelY - b.labelY);
+      for (let pass = 0; pass < 8; pass++) {
+        for (let i = 1; i < col.length; i++) {
+          const overlap = minLabelGap - (col[i].labelY - col[i - 1].labelY);
+          if (overlap > 0) {
+            col[i - 1].labelY = Math.max(minY, col[i - 1].labelY - overlap / 2);
+            col[i].labelY = Math.min(maxY, col[i].labelY + overlap / 2);
+          }
+        }
+      }
+      // Forward & backward clamp pass
+      for (let i = 1; i < col.length; i++) {
+        if (col[i].labelY - col[i - 1].labelY < minLabelGap) {
+          col[i].labelY = Math.min(maxY, col[i - 1].labelY + minLabelGap);
+        }
+      }
+      for (let i = col.length - 2; i >= 0; i--) {
+        if (col[i + 1].labelY - col[i].labelY < minLabelGap) {
+          col[i].labelY = Math.max(minY, col[i + 1].labelY - minLabelGap);
+        }
+      }
+    }
+
+    return positioned;
+  }, [
+    chart.fixedStarPositions,
+    chart.outerPlanetPositions,
+    chart.settings.showAllFixedStars,
+    chart.settings.showFixedStarsInConjunction,
+    chart.settings.outerPlanetMode,
+    chart.cusps,
+    conjByStarId,
+    selection,
+    ascLon,
+    cx,
+    cy,
+    rStarRim,
+    vbHeight,
+  ]);
 
   const planetLonMap = useMemo(() => {
     const m = new Map<string, number>();
@@ -578,8 +756,8 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
         </button>
       </div>
 
-      {/* Live HUD overlay while visually dragging a planet or angle */}
-      {dragHud && (() => {
+      {/* Live HUD overlay while visually dragging a planet or angle (or holding Ctrl) */}
+      {dragHud ? (() => {
         const curPos =
           dragHud.bodyId === 'asc'
             ? chart.ascendant
@@ -601,6 +779,11 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             <span className="font-mono-deg text-sky-300 font-semibold">
               {formatDeltaDurationPt(dragHud.deltaSeconds)}
             </span>
+            {dragHud.zodiacLocked && (
+              <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold">
+                🔒 Signos Parados (Ctrl)
+              </span>
+            )}
             {dragHud.fineMode && (
               <span className="px-1.5 py-0.2 rounded bg-[var(--twk-gold-soft)] text-[var(--twk-gold)] text-[10px]">
                 Fino 10×
@@ -608,12 +791,16 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             )}
           </div>
         );
-      })()}
+      })() : lockedAscLon !== null ? (
+        <div className="no-print pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-[var(--twk-surface)]/95 border border-emerald-400/70 text-emerald-300 shadow-lg text-xs font-semibold whitespace-nowrap">
+          🔒 Anel dos Signos Parado (Ctrl pressionado)
+        </div>
+      ) : null}
 
       {/* Discreet hint for visual dragging */}
-      {canDragTime && !dragHud && (
+      {canDragTime && !dragHud && lockedAscLon === null && (
         <div className="no-print pointer-events-none absolute bottom-1.5 left-2 z-10 text-[10px] text-[var(--twk-text-muted)]/80 bg-[var(--twk-surface)]/75 px-2 py-0.5 rounded border border-[var(--twk-border-subtle)]/60 hidden sm:block">
-          Arraste qualquer astro (ou AC/MC) para mover o tempo · Shift = ajuste fino
+          Arraste um astro (ou AC/MC) · Ctrl = parar anel dos signos · Shift = fino
         </div>
       )}
 
@@ -741,8 +928,9 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
               });
             })}
 
-          {/* House rings */}
+          {/* House rings (with dedicated inner Roman numeral band so numerals never touch planets or parts) */}
           <circle cx={cx} cy={cy} r={rTermsInner} fill={palette.bg} stroke={palette.line} strokeWidth={1.2} />
+          <circle cx={cx} cy={cy} r={rHouseNumOuter} fill={palette.ringBg} stroke={palette.lineSubtle} strokeWidth={0.9} opacity={0.6} />
           <circle cx={cx} cy={cy} r={rHouseInner} fill={palette.innerBg} stroke={palette.line} strokeWidth={1.2} />
 
           {/* House Cusp Lines & Roman Numerals */}
@@ -750,12 +938,12 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             const isAngle = idx === 0 || idx === 3 || idx === 6 || idx === 9;
             const angle = lonToSvgAngle(cusp.position.longitude, ascLon);
             const pInner = polar(cx, cy, rHouseInner, angle);
-            const pOuter = polar(cx, cy, isAngle ? rOuter + 14 : rTermsInner, angle);
+            const pOuter = polar(cx, cy, isAngle ? rOuter + 8 : rTermsInner, angle);
 
             const nextLon = chart.cusps[(idx + 1) % 12].position.longitude;
             const span = norm360(nextLon - cusp.position.longitude);
             const midLon = norm360(cusp.position.longitude + span / 2);
-            const numPos = polar(cx, cy, rHouseInner + 15, lonToSvgAngle(midLon, ascLon));
+            const numPos = polar(cx, cy, (rHouseInner + rHouseNumOuter) / 2, lonToSvgAngle(midLon, ascLon));
 
             const isSelected = selection?.kind === 'cusp' && selection.id === `cusp-${cusp.house}`;
 
@@ -771,15 +959,15 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   x2={pOuter.x}
                   y2={pOuter.y}
                   stroke={isSelected ? '#f7d174' : isAngle ? palette.axis : palette.line}
-                  strokeWidth={isAngle ? 2.1 : 1.0}
-                  opacity={isAngle ? 0.98 : 0.8}
+                  strokeWidth={isAngle ? 2.1 : 0.95}
+                  opacity={isAngle ? 0.98 : 0.78}
                 />
                 <text
                   x={numPos.x}
                   y={numPos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={12.5}
+                  fontSize={11}
                   fill={isSelected ? palette.axis : palette.muted}
                   fontWeight={isAngle ? 700 : 600}
                 >
@@ -787,7 +975,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                 </text>
                 {isAngle && (() => {
                   const lbl = idx === 0 ? 'AC' : idx === 3 ? 'IC' : idx === 6 ? 'DC' : 'MC';
-                  const lblPos = polar(cx, cy, rOuter + 24, angle);
+                  const lblPos = polar(cx, cy, rAngleBadge, angle);
                   const draggableAngle: DraggableBodyId | null =
                     idx === 0 ? 'asc' : idx === 9 ? 'mc' : null;
                   const isDraggedAngle = dragHud?.bodyId === draggableAngle;
@@ -809,29 +997,28 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                           : undefined
                       }
                     >
-                      {draggableAngle && canDragTime && (
-                        <circle
-                          cx={lblPos.x}
-                          cy={lblPos.y}
-                          r={isDraggedAngle ? 17 : 14}
-                          fill={isDraggedAngle ? 'rgba(212,168,83,0.28)' : 'transparent'}
-                          stroke={isDraggedAngle ? palette.axis : 'none'}
-                          strokeWidth={1.6}
-                        />
-                      )}
+                      <circle
+                        cx={lblPos.x}
+                        cy={lblPos.y}
+                        r={isDraggedAngle ? 16 : 13.5}
+                        fill={isDraggedAngle ? 'rgba(212,168,83,0.32)' : palette.bg}
+                        stroke={palette.axis}
+                        strokeWidth={isDraggedAngle ? 2 : 1.1}
+                        opacity={0.96}
+                      />
                       <text
                         x={lblPos.x}
                         y={lblPos.y}
                         textAnchor="middle"
                         dominantBaseline="central"
-                        fontSize={14}
+                        fontSize={11.5}
                         fontWeight={800}
                         fill={palette.axis}
                       >
                         {lbl}
                       </text>
                       {draggableAngle && canDragTime && (
-                        <title>{`Arraste ${lbl} para girar o mapa no tempo (~4 min por grau)`}</title>
+                        <title>{`Arraste ${lbl} para girar o mapa no tempo (~4 min por grau · Ctrl = travar signos)`}</title>
                       )}
                     </g>
                   );
@@ -881,13 +1068,19 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
           {quaternaryChart && renderOuterPlanetRing(placedQuaternaryPlanets, rOuterRing3, '#c892f5')}
 
           {/* Primary Chart Planets — Large, Crisp, Unmistakable & Visually Draggable */}
-          {placedPlanets.map(({ rawLon, displayLon, planet }) => {
+          {placedPlanets.map(({ rawLon, displayLon, planet }, pIdx) => {
             const exactA = lonToSvgAngle(rawLon, ascLon);
             const dispA = lonToSvgAngle(displayLon, ascLon);
             const tickOut = polar(cx, cy, rTermsInner, exactA);
-            const tickIn = polar(cx, cy, rTermsInner - 9, exactA);
+            const tickIn = polar(cx, cy, rTermsInner - 8, exactA);
             const pPos = polar(cx, cy, rPlanetTrack, dispA);
-            const degPos = polar(cx, cy, rPlanetTrack - 28, dispA);
+            // Stagger degree label slightly inward on alternating crowded neighbors so labels never collide
+            const prevPlanet = placedPlanets[(pIdx - 1 + placedPlanets.length) % placedPlanets.length];
+            const crowded =
+              placedPlanets.length > 1 &&
+              Math.abs(signedAngleDiff(prevPlanet.displayLon, displayLon)) < 16.5;
+            const degRadius = rPlanetTrack - (crowded && pIdx % 2 === 1 ? 37 : 28);
+            const degPos = polar(cx, cy, Math.max(rPartTrack + 12, degRadius), dispA);
             const meta = PLANETS[planet.id];
             const selected = isPlanetHighlighted(planet.id);
             const isDragged = dragHud?.bodyId === planet.id;
@@ -920,7 +1113,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   x2={tickIn.x}
                   y2={tickIn.y}
                   stroke={meta.color}
-                  strokeWidth={isDragged ? 3.2 : 2.4}
+                  strokeWidth={isDragged ? 3.2 : 2.3}
                 />
                 <line
                   x1={tickIn.x}
@@ -929,19 +1122,19 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   y2={pPos.y}
                   stroke={meta.color}
                   strokeWidth={isDragged ? 1.5 : 0.9}
-                  opacity={isDragged ? 0.9 : 0.5}
+                  opacity={isDragged ? 0.9 : 0.45}
                 />
 
                 {/* Backing disc for crisp separation from house lines */}
                 <circle
                   cx={pPos.x}
                   cy={pPos.y}
-                  r={isDragged ? 24 : selected ? 21 : 18.5}
+                  r={isDragged ? 22 : selected ? 19.5 : 17.5}
                   fill={isDragged ? 'rgba(212,168,83,0.32)' : selected ? 'rgba(212,168,83,0.22)' : palette.bg}
                   stroke={isDragged || selected || hasStarConj ? palette.starGold : palette.lineSubtle}
-                  strokeWidth={isDragged ? 2.6 : selected ? 2 : hasStarConj ? 1.3 : 0.7}
+                  strokeWidth={isDragged ? 2.5 : selected ? 2 : hasStarConj ? 1.3 : 0.7}
                   strokeDasharray={hasStarConj && !selected && !isDragged ? '3 2.5' : undefined}
-                  opacity={0.94}
+                  opacity={0.95}
                 />
 
                 {/* Bold planet glyph */}
@@ -950,7 +1143,7 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   y={pPos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={29}
+                  fontSize={26}
                   fontFamily={SYMBOL_FONT}
                   fill={meta.color}
                   fontWeight={700}
@@ -960,43 +1153,49 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
 
                 {planet.accidental?.retrograde && (
                   <text
-                    x={pPos.x + 17}
+                    x={pPos.x + 15}
                     y={pPos.y - 11}
-                    fontSize={12.5}
+                    fontSize={11.5}
                     fill="#f06868"
+                    stroke={palette.bg}
+                    strokeWidth={3}
+                    paintOrder="stroke"
                     fontWeight={800}
                   >
                     ℞
                   </text>
                 )}
                 {planet.accidental?.cazimi && (
-                  <circle cx={pPos.x - 16} cy={pPos.y - 11} r={3.6} fill="#f7d174" />
+                  <circle cx={pPos.x - 15} cy={pPos.y - 11} r={3.5} fill="#f7d174" stroke={palette.bg} strokeWidth={1.2} />
                 )}
 
-                {/* Crisp readable degree & minute */}
+                {/* Crisp readable degree & minute with background halo so cusp lines never cut text */}
                 <text
                   x={degPos.x}
                   y={degPos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={12}
+                  fontSize={11}
                   fontWeight={600}
                   fill={palette.text}
+                  stroke={palette.bg}
+                  strokeWidth={3.6}
+                  paintOrder="stroke"
                   className="font-mono-deg"
                 >
                   {planet.position.deg}°{String(planet.position.min).padStart(2, '0')}
                 </text>
 
                 <title>
-                  {`${planet.name} ${planet.position.formatted} · Casa ${planet.house}${planet.essential ? ` · Essencial: ${planet.essential.score}` : ''}${canDragTime ? '\n(Arraste para mover o tempo · Shift = ajuste fino)' : ''}`}
+                  {`${planet.name} ${planet.position.formatted} · Casa ${planet.house}${planet.essential ? ` · Essencial: ${planet.essential.score}` : ''}${canDragTime ? '\n(Arraste para mover o tempo · Ctrl = parar signos · Shift = fino)' : ''}`}
                 </title>
               </g>
             );
           })}
 
-          {/* Key Arabic Parts on wheel (Fortuna & Spirit) */}
-          {keyParts.map((part) => {
-            const a = lonToSvgAngle(part.position.longitude, ascLon);
+          {/* Key Arabic Parts on wheel (Fortuna & Spirit) — cleanly separated track */}
+          {keyParts.map(({ displayLon, part }) => {
+            const a = lonToSvgAngle(displayLon, ascLon);
             const pos = polar(cx, cy, rPartTrack, a);
             const isFortune = part.definition.id === 'fortune';
             const selected = selection?.kind === 'part' && selection.id === part.definition.id;
@@ -1009,17 +1208,18 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                 <circle
                   cx={pos.x}
                   cy={pos.y}
-                  r={selected ? 12.5 : 10}
+                  r={selected ? 12 : 10}
                   fill={palette.bg}
-                  stroke={selected ? palette.axis : 'none'}
-                  opacity={0.85}
+                  stroke={selected ? palette.axis : palette.lineSubtle}
+                  strokeWidth={selected ? 1.5 : 0.7}
+                  opacity={0.94}
                 />
                 <text
                   x={pos.x}
                   y={pos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={18}
+                  fontSize={16}
                   fontFamily={SYMBOL_FONT}
                   fill={isFortune ? palette.axis : '#9cb4e8'}
                   fontWeight={700}
@@ -1031,103 +1231,107 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
             );
           })}
 
-          {/* ACTIVE MODERN PLANETS AS "ESTRELAS FIXAS MOVENTES" (Uranus & Neptune only when Conjunct/Opposite) */}
-          {(chart.settings.outerPlanetMode ?? 'moving_stars') === 'moving_stars' &&
-            chart.outerPlanetPositions
-              .filter((op) => op.active)
-              .map((op) => {
-                const a = lonToSvgAngle(op.position.longitude, ascLon);
-                const pTickOut = polar(cx, cy, rOuter + 1, a);
-                const pTickIn = polar(cx, cy, rOuter + 13, a);
-                const pGlyph = polar(cx, cy, rStarRim - 10, a);
-                const pLbl = polar(cx, cy, rStarRim + 10, a);
-                const hits = chart.outerMovingStars.filter((h) => h.planetId === op.id);
-                const meta = PLANETS[op.id];
-                const isSelected = selection?.kind === 'outer_star' && selection.id === op.id;
-                const anchor = pLbl.x > cx + 22 ? 'start' : pLbl.x < cx - 22 ? 'end' : 'middle';
-
-                return (
-                  <g
-                    key={`outer-moving-${op.id}`}
-                    className="cursor-pointer"
-                    onClick={() => onSelect({ kind: 'outer_star', id: op.id })}
-                  >
-                    {hits.map((h, idx) => {
-                      const tLon = planetLonMap.get(h.targetId);
-                      if (tLon === undefined) return null;
-                      const pFrom = polar(cx, cy, rHouseInner - 3, a);
-                      const pTo = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(tLon, ascLon));
-                      return (
-                        <line
-                          key={`om-line-${idx}`}
-                          x1={pFrom.x}
-                          y1={pFrom.y}
-                          x2={pTo.x}
-                          y2={pTo.y}
-                          stroke={meta.color}
-                          strokeWidth={1.3}
-                          strokeDasharray="3 3"
-                          opacity={0.75}
-                        />
-                      );
-                    })}
-
-                    <line x1={pTickOut.x} y1={pTickOut.y} x2={pTickIn.x} y2={pTickIn.y} stroke={meta.color} strokeWidth={2} />
-                    <circle
-                      cx={pGlyph.x}
-                      cy={pGlyph.y}
-                      r={isSelected ? 15 : 13}
-                      fill={palette.bg}
-                      stroke={meta.color}
-                      strokeWidth={isSelected ? 2 : 1.3}
-                      strokeDasharray="2.5 2"
-                    />
-                    <text
-                      x={pGlyph.x}
-                      y={pGlyph.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize={18}
-                      fontFamily={SYMBOL_FONT}
-                      fill={meta.color}
-                      fontWeight={700}
-                    >
-                      {op.glyph}
-                    </text>
-                    <text
-                      x={pLbl.x}
-                      y={pLbl.y}
-                      textAnchor={anchor}
-                      dominantBaseline="central"
-                      fontSize={11.5}
-                      fill={meta.color}
-                      fontWeight={700}
-                    >
-                      {op.name} ({hits.map((h) => (h.aspectType === 'conjunction' ? '☌' : '☍') + h.targetGlyph).join(' ')})
-                    </text>
-                  </g>
-                );
-              })}
-
-          {/* FIXED STARS ON WHEEL RIM */}
-          {visibleStars.map(({ rawLon, displayLon, star, position, inConjunction }, starIdx) => {
-            const exactA = lonToSvgAngle(rawLon, ascLon);
-            const dispA = lonToSvgAngle(displayLon, ascLon);
+          {/* UNIFIED OUTER RIM: FIXED STARS + ACTIVE MOVING OUTER STARS (collision-free labels!) */}
+          {placedRimItems.map((item) => {
+            const exactA = lonToSvgAngle(item.rawLon, ascLon);
             const pRim1 = polar(cx, cy, rOuter + 1, exactA);
-            const pRim2 = polar(cx, cy, rOuter + 10, exactA);
-            const nearVertical = Math.abs(Math.cos(dispA * DEG2RAD)) < 0.35;
-            const extraStagger = nearVertical && starIdx % 2 === 1 ? 14 : 0;
-            const pStar = polar(cx, cy, rStarRim - 7, dispA);
-            const pLabel = polar(cx, cy, rStarRim + 9 + extraStagger, dispA);
+            const pRim2 = polar(cx, cy, rOuter + 8, exactA);
+            const textAnchor = item.side === 'right' ? 'start' : 'end';
 
+            if (item.kind === 'outer_star') {
+              const op = item.op;
+              const hits = chart.outerMovingStars.filter((h) => h.planetId === op.id);
+              const meta = PLANETS[op.id];
+              const isSelected = selection?.kind === 'outer_star' && selection.id === op.id;
+
+              return (
+                <g
+                  key={item.key}
+                  className="cursor-pointer"
+                  onClick={() => onSelect({ kind: 'outer_star', id: op.id })}
+                >
+                  {hits.map((h, idx) => {
+                    const tLon = planetLonMap.get(h.targetId);
+                    if (tLon === undefined) return null;
+                    const pFrom = polar(cx, cy, rHouseInner - 3, exactA);
+                    const pTo = polar(cx, cy, rHouseInner - 3, lonToSvgAngle(tLon, ascLon));
+                    return (
+                      <line
+                        key={`om-line-${idx}`}
+                        x1={pFrom.x}
+                        y1={pFrom.y}
+                        x2={pTo.x}
+                        y2={pTo.y}
+                        stroke={meta.color}
+                        strokeWidth={1.3}
+                        strokeDasharray="3 3"
+                        opacity={0.75}
+                      />
+                    );
+                  })}
+
+                  <line x1={pRim1.x} y1={pRim1.y} x2={pRim2.x} y2={pRim2.y} stroke={meta.color} strokeWidth={2} />
+                  <line
+                    x1={pRim2.x}
+                    y1={pRim2.y}
+                    x2={item.markerPos.x}
+                    y2={item.markerPos.y}
+                    stroke={meta.color}
+                    strokeWidth={0.9}
+                    strokeDasharray="2.5 2"
+                    opacity={0.75}
+                  />
+                  <circle
+                    cx={item.markerPos.x}
+                    cy={item.markerPos.y}
+                    r={isSelected ? 14 : 12}
+                    fill={palette.bg}
+                    stroke={meta.color}
+                    strokeWidth={isSelected ? 2 : 1.3}
+                    strokeDasharray="2.5 2"
+                  />
+                  <text
+                    x={item.markerPos.x}
+                    y={item.markerPos.y}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={16}
+                    fontFamily={SYMBOL_FONT}
+                    fill={meta.color}
+                    fontWeight={700}
+                  >
+                    {op.glyph}
+                  </text>
+                  <text
+                    x={item.labelX}
+                    y={item.labelY}
+                    textAnchor={textAnchor}
+                    dominantBaseline="central"
+                    fontSize={11}
+                    fill={meta.color}
+                    stroke={palette.bg}
+                    strokeWidth={3.2}
+                    paintOrder="stroke"
+                    fontWeight={700}
+                  >
+                    {op.name} ({hits.map((h) => (h.aspectType === 'conjunction' ? '☌' : '☍') + h.targetGlyph).join(' ')})
+                  </text>
+                </g>
+              );
+            }
+
+            const { star, position, inConjunction, isPredominant, showLabel } = item;
             const selected = selection?.kind === 'star' && selection.id === star.id;
             const conjs = conjByStarId.get(star.id) ?? [];
-            const textAnchor =
-              pLabel.x > cx + 24 ? 'start' : pLabel.x < cx - 24 ? 'end' : 'middle';
+            const starColor = inConjunction
+              ? isPredominant
+                ? palette.starGold
+                : palette.muted
+              : palette.starSubtle;
 
             return (
               <g
-                key={star.id}
+                key={item.key}
                 className="cursor-pointer"
                 onClick={() => onSelect({ kind: 'star', id: star.id })}
               >
@@ -1136,50 +1340,65 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
                   y1={pRim1.y}
                   x2={pRim2.x}
                   y2={pRim2.y}
-                  stroke={inConjunction ? palette.starGold : palette.starSubtle}
+                  stroke={starColor}
                   strokeWidth={inConjunction ? 1.8 : 0.9}
                   opacity={inConjunction ? 0.95 : 0.55}
                 />
                 <line
                   x1={pRim2.x}
                   y1={pRim2.y}
-                  x2={pStar.x}
-                  y2={pStar.y}
-                  stroke={inConjunction ? palette.starGold : palette.starSubtle}
+                  x2={item.markerPos.x}
+                  y2={item.markerPos.y}
+                  stroke={starColor}
                   strokeWidth={0.85}
                   strokeDasharray="2.5 2"
                   opacity={inConjunction ? 0.75 : 0.4}
                 />
+                {showLabel && Math.abs(item.labelY - item.markerPos.y) > 8 && (
+                  <line
+                    x1={item.markerPos.x}
+                    y1={item.markerPos.y}
+                    x2={item.labelX + (item.side === 'right' ? -3 : 3)}
+                    y2={item.labelY}
+                    stroke={starColor}
+                    strokeWidth={0.75}
+                    opacity={0.55}
+                  />
+                )}
 
                 <text
-                  x={pStar.x}
-                  y={pStar.y}
+                  x={item.markerPos.x}
+                  y={item.markerPos.y}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fontSize={inConjunction || selected ? 16 : 11}
-                  fill={inConjunction || selected ? palette.starGold : palette.starSubtle}
+                  fontSize={inConjunction || selected ? (isPredominant ? 15 : 13) : 10.5}
+                  fill={starColor}
                 >
                   ★
                 </text>
 
-                {(inConjunction || selected) && (
+                {showLabel && (
                   <text
-                    x={pLabel.x}
-                    y={pLabel.y}
+                    x={item.labelX}
+                    y={item.labelY}
                     textAnchor={textAnchor}
                     dominantBaseline="central"
-                    fontSize={11.5}
-                    fontWeight={selected ? 800 : 600}
-                    fill={palette.starGold}
+                    fontSize={11}
+                    fontWeight={selected || isPredominant ? 700 : 500}
+                    fill={starColor}
+                    stroke={palette.bg}
+                    strokeWidth={3.2}
+                    paintOrder="stroke"
                   >
-                    {star.nome} {star.starId ? `(${star.starId})` : ''}
+                    {star.nome}
+                    {star.starId ? ` (${star.starId})` : ''}
                   </text>
                 )}
 
                 <title>
-                  {`★ ${star.nome} (${star.starId} ${star.constelacao}) · ${position.formattedAscii} · Orbe ${star.grauDeOrbe}°` +
+                  {`★ ${star.nome} (${star.starId} ${star.constelacao}) · ${position.formattedAscii}${typeof star.magnitude === 'number' ? ` · Mag ${star.magnitude.toFixed(2)}` : ''} · Orbe ${star.grauDeOrbe}°` +
                     (conjs.length > 0
-                      ? `\nConjunções: ${conjs.map((c) => `${c.targetLabel} (${c.orb.toFixed(2)}°)`).join(', ')}`
+                      ? `\nConjunções: ${conjs.map((c) => `${c.targetLabel} (${c.orb.toFixed(2)}°${c.multipleCount > 1 ? (c.isPredominant ? ' · PREDOMINANTE' : ' · secundária') : ''})`).join(', ')}`
                       : '')}
                 </title>
               </g>

@@ -277,13 +277,36 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
 
           {pStars.length > 0 && (
             <div className="mt-2 pt-2 border-t border-[var(--twk-border-subtle)] text-xs">
-              <div className="text-[var(--twk-gold)] font-medium mb-1">★ Estrelas Fixas em Conjunção:</div>
-              {pStars.map((s) => (
-                <div key={`${s.star.id}-${s.targetId}`} className="text-[11px] flex justify-between">
-                  <span>{s.star.nome} ({s.star.starId} {s.star.constelacao})</span>
-                  <span className="font-mono-deg text-[var(--twk-text-muted)]">orbe {formatOrb(s.orb)}</span>
-                </div>
-              ))}
+              <div className="text-[var(--twk-gold)] font-medium mb-1">
+                ★ Estrelas Fixas em Conjunção{pStars.length > 1 ? ` (${pStars.length} — múltipla)` : ''}:
+              </div>
+              <div className="space-y-1">
+                {[...pStars]
+                  .sort((a, b) => Number(b.isPredominant) - Number(a.isPredominant) || a.orb - b.orb)
+                  .map((s) => (
+                    <div
+                      key={`${s.star.id}-${s.targetId}`}
+                      className={`text-[11px] flex items-center justify-between gap-2 ${
+                        s.multipleCount > 1 && s.isPredominant
+                          ? 'text-[var(--twk-gold)] font-semibold'
+                          : ''
+                      }`}
+                    >
+                      <span className="min-w-0 truncate">
+                        {s.star.nome} ({s.star.starId} {s.star.constelacao})
+                        {s.multipleCount > 1 && s.isPredominant && (
+                          <span className="ml-1.5 px-1.5 py-0.2 rounded bg-amber-500/25 border border-amber-400/50 text-[9.5px] text-amber-200">
+                            Predominante
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-mono-deg text-[var(--twk-text-muted)] shrink-0">
+                        {formatOrb(s.orb)}
+                        {s.multipleCount > 1 ? ` · ${s.predominanceScore}pts` : ''}
+                      </span>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
 
@@ -321,7 +344,11 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                 ★ {fs.star.nome} ({fs.star.starId})
               </div>
               <div className="text-xs text-[var(--twk-text-muted)] font-mono-deg">
-                {fs.star.constelacao} · {fs.position.formattedAscii} · Orbe máx: {fs.star.grauDeOrbe}°
+                {fs.star.constelacao} · {fs.position.formattedAscii}
+                {typeof fs.star.magnitude === 'number'
+                  ? ` · Mag ${fs.star.magnitude > 0 ? '+' : ''}${fs.star.magnitude.toFixed(2)}`
+                  : ''}
+                {' · '}Orbe: {fs.star.grauDeOrbe.toFixed(2)}°
               </div>
             </div>
             <button onClick={() => onSelect(null)} className="text-xs text-[var(--twk-text-muted)] cursor-pointer">✕</button>
@@ -1284,20 +1311,34 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                   <div
                     key={`${c.star.id}-${c.targetId}`}
                     onClick={() => onSelect({ kind: 'star', id: c.star.id })}
-                    className="twk-panel rounded-lg p-2.5 cursor-pointer hover:border-[var(--twk-gold)] transition-colors"
+                    className={`twk-panel rounded-lg p-2.5 cursor-pointer hover:border-[var(--twk-gold)] transition-colors ${
+                      c.multipleCount > 1 && c.isPredominant
+                        ? 'border-l-2 border-l-amber-400'
+                        : c.multipleCount > 1
+                          ? 'opacity-80'
+                          : ''
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
                         <span className="text-[var(--twk-gold)] font-semibold">★ {c.star.nome}</span>{' '}
                         <span className="text-[var(--twk-text-muted)]">({c.star.starId} · {c.star.constelacao})</span>
+                        {typeof c.star.magnitude === 'number' && (
+                          <span className="ml-1.5 font-mono-deg text-[10px] text-[var(--twk-text-muted)]">
+                            mv {c.star.magnitude > 0 ? '+' : ''}
+                            {c.star.magnitude.toFixed(2)}
+                          </span>
+                        )}
                       </div>
-                      <span className="font-mono-deg text-[11px] px-1.5 py-0.5 rounded bg-[var(--twk-surface-3)]">
-                        Orbe {formatOrb(c.orb)} / {c.star.grauDeOrbe}°
+                      <span className="font-mono-deg text-[10.5px] px-1.5 py-0.5 rounded bg-[var(--twk-surface-3)] shrink-0 whitespace-nowrap">
+                        {formatOrb(c.orb)} / {c.orbLimit.toFixed(2)}°
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px]">
-                      <span>
-                        ☌ <strong>{c.targetGlyph} {c.targetLabel}</strong>{' '}
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="flex flex-wrap items-center gap-1 min-w-0">
+                        <span>
+                          ☌ <strong>{c.targetGlyph} {c.targetLabel}</strong>
+                        </span>
                         <span className="text-[10px] uppercase px-1 rounded bg-[var(--twk-surface-3)] text-[var(--twk-text-muted)]">
                           {c.targetCategory === 'planet'
                             ? 'Planeta'
@@ -1309,9 +1350,27 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
                                   ? 'Nodo'
                                   : 'Sizígia'}
                         </span>
+                        {c.multipleCount > 1 && (
+                          <span
+                            className={`text-[9.5px] px-1.5 py-0.2 rounded font-semibold ${
+                              c.isPredominant
+                                ? 'bg-amber-500/25 border border-amber-400/50 text-amber-200'
+                                : 'bg-[var(--twk-surface-3)] text-[var(--twk-text-muted)]'
+                            }`}
+                          >
+                            {c.isPredominant ? `★ Predominante (${c.predominanceScore}pts)` : `Secundária (${c.predominanceScore}pts)`}
+                          </span>
+                        )}
                       </span>
-                      <span className="font-mono-deg text-[var(--twk-text-muted)]">{c.starPosition.formattedAscii}</span>
+                      <span className="font-mono-deg text-[var(--twk-text-muted)] shrink-0">
+                        {c.starPosition.formattedAscii}
+                      </span>
                     </div>
+                    {c.predominanceReason && (
+                      <div className="mt-1 text-[10px] text-[var(--twk-text-muted)] italic">
+                        {c.predominanceReason}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

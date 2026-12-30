@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS } from '../engine/constants';
+import { applyProportionalOrbsToStars } from '../engine/fixedStars';
 import type {
   AccountProfile,
   ArabicPartDefinition,
@@ -488,7 +489,33 @@ export function decodeChartShareCode(raw: string): PortableSharedChartPayload {
 
 export async function listFixedStars(accountId: string): Promise<FixedStarEntry[]> {
   const rows = await db.fixedStars.where('accountId').equals(accountId).toArray();
-  return rows.map(({ accountId: _acc, ...rest }) => rest);
+  const clean = rows.map(({ accountId: _acc, ...rest }) => rest);
+
+  // One-time seamless migration for existing local accounts created before Magnitude / Terebellum proportional orbs
+  const needsMigration =
+    clean.length > 0 &&
+    clean.every((s) => s.orbAuto === undefined) &&
+    clean.some((s) => s.nome.toLowerCase() === 'sirius') &&
+    !clean.some((s) => s.nome.toLowerCase() === 'terebellum');
+
+  if (needsMigration) {
+    const defaultByName = new Map(DEFAULT_FIXED_STARS.map((d) => [d.nome.toLowerCase(), d]));
+    const enriched: FixedStarEntry[] = clean.map((s) => {
+      const def = defaultByName.get(s.nome.toLowerCase());
+      return {
+        ...s,
+        magnitude: def?.magnitude ?? s.magnitude,
+        latitude: s.latitude ?? def?.latitude,
+        orbAuto: typeof (def?.magnitude ?? s.magnitude) === 'number',
+      };
+    });
+    const terebellum = DEFAULT_FIXED_STARS.find((d) => d.id === 'fs-terebellum');
+    if (terebellum) enriched.push({ ...terebellum });
+    const migrated = applyProportionalOrbsToStars(enriched, true);
+    return replaceFixedStars(accountId, migrated);
+  }
+
+  return clean;
 }
 
 export async function saveFixedStar(

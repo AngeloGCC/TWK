@@ -46,6 +46,7 @@ export type FortuneFormulaMode = 'traditional' | 'ptolemaic';
 export type OuterPlanetMode = 'moving_stars' | 'hidden' | 'all';
 export type TemperamentMethodId =
   | 'twk_weighted'
+  | 'twk_equal'
   | 'lilly_classic'
   | 'greenbaum_ptolemy'
   | 'frawley_applied'
@@ -264,8 +265,8 @@ export interface ArabicPartData {
 }
 
 /**
- * Exact structure requested by the user for Fixed Stars:
- * Nome | Id (Greek letter/number) | Constelação | Posição (e.g. "Ari 1°17'") | Grau de Orbe
+ * Exact structure for Fixed Stars:
+ * Nome | Id (Greek letter/number) | Constelação | Posição (e.g. "Ari 1°17'") | Magnitude | Grau de Orbe
  */
 export interface FixedStarEntry {
   id: string;           // internal UUID
@@ -273,9 +274,10 @@ export interface FixedStarEntry {
   starId: string;       // Id (e.g. "α", "beta", "16")
   constelacao: string;  // Constelação (e.g. "Leo")
   posicao: string;      // Posição (e.g. "Ari 1°17'" or "Leo 29°50'")
-  grauDeOrbe: number;   // Grau de Orbe (e.g. 2.5)
-  latitude?: number;    // optional ecliptic latitude for parans
-  magnitude?: number;   // optional visual magnitude
+  grauDeOrbe: number;   // Grau de Orbe (e.g. 2.50 for Sirius .. 0.75 for Terebellum)
+  orbAuto?: boolean;    // true = calculated proportionally from magnitude (Sirius 2.5°..dimmest 0.75°)
+  latitude?: number;    // optional ecliptic latitude for parans & predominance
+  magnitude?: number;   // apparent visual magnitude (mv: lower = brighter, Sirius = -1.46, Terebellum = +4.70)
   nature?: string;      // e.g. "Marte / Júpiter"
 }
 
@@ -289,6 +291,11 @@ export interface FixedStarConjunction {
   targetCategory: 'planet' | 'cusp' | 'part' | 'node' | 'syzygy';
   targetLongitude: number;
   orb: number;
+  orbLimit: number;
+  isPredominant: boolean;
+  multipleCount: number;
+  predominanceScore: number; // 0..100 combined score (exactness + visual magnitude + ecliptic closeness)
+  predominanceReason?: string;
 }
 
 export interface ParanMatch {
