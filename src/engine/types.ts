@@ -681,5 +681,7 @@ export interface WorkspaceTab {
   tertiaryInput?: ChartInput;  // for tri-wheel
   quaternaryInput?: ChartInput; // for quadri-wheel
   secondaryLabel?: string;
+  tertiaryLabel?: string;
+  quaternaryLabel?: string;
   savedChartId?: string;
 }

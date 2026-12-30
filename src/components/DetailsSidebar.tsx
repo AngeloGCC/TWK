@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ASPECT_DEFS,
   CLASSICAL_PLANETS,
@@ -34,30 +34,46 @@ import type {
   ChartInput,
   ChartSettings,
   ClassicalPlanetId,
+  SavedChartRecord,
   SignIndex,
   TemperamentConfig,
   TemperamentMethodId,
+  WorkspaceTab,
   ZodiacalReleasingPeriod,
 } from '../engine/types';
 import type { WheelSelection } from './ChartWheel';
+import { ComparisonSidebarPanel } from './ComparisonSidebarPanel';
 import { shiftChartMinutes, shiftChartSeconds } from './TimeScrubber';
 
 interface DetailsSidebarProps {
   chart: CalculatedChart;
+  secondaryChart?: CalculatedChart | null;
+  tertiaryChart?: CalculatedChart | null;
+  quaternaryChart?: CalculatedChart | null;
+  secondaryLabel?: string;
+  tertiaryLabel?: string;
+  quaternaryLabel?: string;
+  savedCharts?: SavedChartRecord[];
+  openTabs?: WorkspaceTab[];
+  activeTabId?: string;
   selection: WheelSelection | null;
   onSelect: (sel: WheelSelection | null) => void;
   onUpdateSettings: (patch: Partial<ChartSettings>) => void;
   onChangeChartTime: (updated: ChartInput) => void;
   onSaveRectifiedChart: () => Promise<void>;
   onOpenSecondaryChart: (secondary: ChartInput, label: string) => void;
+  onRemoveOverlaySlot?: (slot: 'secondary' | 'tertiary' | 'quaternary') => void;
+  onOpenHistoricalDb?: () => void;
+  onAttachTransitsNow?: () => void;
   onOpenNewTabChart: (input: ChartInput) => void;
   onAddCustomPart: (part: ArabicPartDefinition) => Promise<void>;
   onDeleteCustomPart: (partId: string) => Promise<void>;
   onOpenFixedStarsTab: () => void;
   onOpenSolarReturnTab: () => void;
+  externalTabRequest?: { tab: SidebarTab; seq: number } | null;
 }
 
-type SidebarTab = 'overview' | 'dignities' | 'aspects' | 'stars' | 'parts' | 'forecasts';
+export type SidebarTab = 'overview' | 'compare' | 'dignities' | 'aspects' | 'stars' | 'parts' | 'forecasts';
 type ForecastSubTab =
   | 'profections'
   | 'firdaria'
@@ -74,20 +90,49 @@ const fmtDate = (d: Date) =>
 
 export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
   chart,
+  secondaryChart,
+  tertiaryChart,
+  quaternaryChart,
+  secondaryLabel,
+  tertiaryLabel,
+  quaternaryLabel,
+  savedCharts = [],
+  openTabs = [],
+  activeTabId = '',
   selection,
   onSelect,
   onUpdateSettings,
   onChangeChartTime,
   onSaveRectifiedChart,
   onOpenSecondaryChart,
+  onRemoveOverlaySlot,
+  onOpenHistoricalDb,
+  onAttachTransitsNow,
   onOpenNewTabChart,
   onAddCustomPart,
   onDeleteCustomPart,
   onOpenFixedStarsTab,
   onOpenSolarReturnTab,
+  externalTabRequest,
 }) => {
   const [tab, setTab] = useState<SidebarTab>('overview');
   const [forecastSub, setForecastSub] = useState<ForecastSubTab>('profections');
+
+  const overlayCount =
+    (secondaryChart ? 1 : 0) + (tertiaryChart ? 1 : 0) + (quaternaryChart ? 1 : 0);
+  const prevOverlayCountRef = useRef(overlayCount);
+  useEffect(() => {
+    if (overlayCount > prevOverlayCountRef.current) {
+      setTab('compare');
+    }
+    prevOverlayCountRef.current = overlayCount;
+  }, [overlayCount]);
+
+  useEffect(() => {
+    if (externalTabRequest) {
+      setTab(externalTabRequest.tab);
+    }
+  }, [externalTabRequest]);
   const [rectBaseline, setRectBaseline] = useState<ChartInput | null>(null);
   const [rectOffsetMin, setRectOffsetMin] = useState<number>(0);
   const [rectSavedMsg, setRectSavedMsg] = useState<string | null>(null);
@@ -449,6 +494,7 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
 
   const tabs: Array<{ id: SidebarTab; label: string; badge?: number }> = [
     { id: 'overview', label: 'Resumo' },
+    { id: 'compare', label: 'Comparar', badge: overlayCount > 0 ? overlayCount + 1 : undefined },
     { id: 'dignities', label: 'Dignidades' },
     { id: 'aspects', label: 'Aspectos', badge: chart.aspects.length },
     { id: 'stars', label: 'Estrelas', badge: chart.fixedStarConjunctions.length },
@@ -1011,6 +1057,26 @@ export const DetailsSidebar: React.FC<DetailsSidebarProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* === TAB 1.5: MULTI-CHART TRADITIONAL COMPARISON (LILLY / PTOLEMY / BONATTI) === */}
+        {tab === 'compare' && (
+          <ComparisonSidebarPanel
+            primaryChart={chart}
+            secondaryChart={secondaryChart}
+            tertiaryChart={tertiaryChart}
+            quaternaryChart={quaternaryChart}
+            secondaryLabel={secondaryLabel}
+            tertiaryLabel={tertiaryLabel}
+            quaternaryLabel={quaternaryLabel}
+            savedCharts={savedCharts}
+            openTabs={openTabs}
+            activeTabId={activeTabId}
+            onAddOverlayChart={onOpenSecondaryChart}
+            onRemoveOverlaySlot={(slot) => onRemoveOverlaySlot?.(slot)}
+            onOpenHistoricalDb={() => onOpenHistoricalDb?.()}
+            onAttachTransitsNow={() => onAttachTransitsNow?.()}
+          />
         )}
 
         {/* === TAB 2: DIGNITIES & CONDITIONS === */}

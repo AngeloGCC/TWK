@@ -326,6 +326,41 @@ const GUIDE_SECTIONS: GuideSection[] = [
         ],
       },
       {
+        title: 'Comparação de 2 a 4 Mapas (Noivos, Amigos e Sociedades — Lilly & Ptolomeu)',
+        forBeginners:
+          'Serve para sobrepor dois ou mais mapas na mesma roda e descobrir, à direita, a compatibilidade entre noivos, a consonância entre amigos, sociedades ou o impacto de um trânsito/evento histórico sobre o seu mapa.',
+        where: 'Botão "Comparar" sobre o mapa e aba lateral "Comparar"',
+        summary:
+          'Sobrepõe até 4 mapas simultâneos (rodas A, B, C e D) e gera à direita a análise tradicional completa baseada em William Lilly, Ptolomeu (Tetrabiblos IV.5 e IV.7), Doroteu e Guido Bonatti.',
+        details: [
+          'Avalia simpatia dos Luminares (Sol × Lua), Ascendentes e Regentes das Casas 1 e 7, Vênus × Marte, Parte da Fortuna, recepções mútuas inter-mapas, compatibilidade humoral e sobreposição de casas.',
+          'Permite escolher o contexto (Noivos, Amizade, Sociedade ou Geral) e ver a Matriz Multi-Mapas quando 3 ou 4 mapas estão sobrepostos.',
+        ],
+      },
+      {
+        title: 'Astrologia Medicinal Tradicional (Galeno, Lilly & Culpeper)',
+        forBeginners:
+          'Serve para estudar a constituição física/humoral do mapa, quais partes do corpo pedem mais cuidado (Homem Zodiacal), dias críticos de recuperação (Decúbito) e o aviso clássico de Ptolomeu para cirurgias eletivas.',
+        where: 'Aba superior "Medicina"',
+        summary:
+          'Integra diagnóstico humoral galênico (Contraria contrariis), avaliação das Casas 1, 6, 12, 7 e 10, Parte da Doença, Melotesia (12 signos e 7 planetas), Aforismo 20 de Ptolomeu e Dias Críticos Lunares calculados nas Efemérides Suíças.',
+        details: [
+          'Calcula automaticamente as datas exatas dos marcos de 45°, 90°, 135°, 180°, 225°, 270°, 315° e 360° da Lua a partir de qualquer mapa de Decúbito.',
+          'Recurso de estudo histórico e tradicional (não substitui atendimento médico).',
+        ],
+      },
+      {
+        title: 'Acervo Histórico (Personalidades Famosas & Grandes Eventos)',
+        forBeginners:
+          'Serve para aprender astrologia tradicional na prática estudando mapas reais e famosos (William Lilly, Galileu, Newton, Mozart, Einstein, Dom Pedro II, Ayrton Senna, Independência do Brasil, Apollo 11, etc.) — ou comparando-os com qualquer outro mapa.',
+        where: 'Botão "Acervo" no cabeçalho ou dentro da aba "Comparar"',
+        summary:
+          'Banco offline de personalidades históricas e grandes eventos com classificação Rodden (AA/A/B) e suporte a calendário Juliano e Gregoriano.',
+        details: [
+          'Abra qualquer mapa histórico em nova aba, sobreponha-o para comparação em 1 clique ou salve-o na memória da sua conta.',
+        ],
+      },
+      {
         title: 'Perfis Pessoais, Memória de Mapas, Nuvem e Compartilhamento',
         forBeginners:
           'Serve para guardar os mapas de clientes, amigos e familiares organizados na sua conta e enviar um mapa para outro astrólogo abrir em 1 clique.',

@@ -25,7 +25,9 @@ interface ChartWheelProps {
   secondaryChart?: CalculatedChart | null;
   secondaryLabel?: string;
   tertiaryChart?: CalculatedChart | null;
+  tertiaryLabel?: string;
   quaternaryChart?: CalculatedChart | null;
+  quaternaryLabel?: string;
   selection: WheelSelection | null;
   onSelect: (sel: WheelSelection | null) => void;
   theme: 'dark' | 'light';
@@ -94,7 +96,9 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
   secondaryChart,
   secondaryLabel,
   tertiaryChart,
+  tertiaryLabel,
   quaternaryChart,
+  quaternaryLabel,
   selection,
   onSelect,
   theme,
@@ -697,13 +701,32 @@ export const ChartWheel: React.FC<ChartWheelProps> = ({
 
   return (
     <div className="relative flex flex-col items-center justify-center w-full h-full select-none overflow-hidden">
+      {/* Multi-Wheel Ring Color Legend (top-left, zero overlap with right toolbar) */}
+      {isMultiWheel && (
+        <div className="no-print absolute top-1.5 left-1.5 z-10 flex flex-wrap items-center gap-1 max-w-[55%]">
+          <span className="px-2 py-0.5 text-[10px] rounded-full border border-[var(--twk-gold)]/50 bg-[var(--twk-surface)]/90 text-[var(--twk-gold)] font-semibold truncate max-w-[140px]">
+            A: {chart.input.name}
+          </span>
+          {secondaryChart && (
+            <span className="px-2 py-0.5 text-[10px] rounded-full border border-sky-400/50 bg-[var(--twk-surface)]/90 text-sky-300 font-semibold truncate max-w-[140px]">
+              B: {secondaryLabel || secondaryChart.input.name}
+            </span>
+          )}
+          {tertiaryChart && (
+            <span className="px-2 py-0.5 text-[10px] rounded-full border border-emerald-400/50 bg-[var(--twk-surface)]/90 text-emerald-300 font-semibold truncate max-w-[140px]">
+              C: {tertiaryLabel || tertiaryChart.input.name}
+            </span>
+          )}
+          {quaternaryChart && (
+            <span className="px-2 py-0.5 text-[10px] rounded-full border border-purple-400/50 bg-[var(--twk-surface)]/90 text-purple-300 font-semibold truncate max-w-[140px]">
+              D: {quaternaryLabel || quaternaryChart.input.name}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Floating zoom, fullscreen-stage & export controls */}
       <div className="no-print absolute top-1.5 right-1.5 z-10 flex items-center gap-1">
-        {secondaryLabel && (
-          <span className="px-2 py-0.5 text-[11px] rounded-full border border-sky-500/40 bg-sky-500/10 text-sky-400 font-medium">
-            Bi-Roda: {secondaryLabel}
-          </span>
-        )}
         <div className="flex items-center rounded border border-[var(--twk-border)] bg-[var(--twk-surface)] overflow-hidden text-[11px]">
           <button
             onClick={() => setZoom((z) => Math.max(0.85, Math.round((z - 0.15) * 100) / 100))}

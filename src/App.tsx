@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookMarked,
   BookOpen,
   CalendarClock,
   ChevronDown,
@@ -7,6 +8,8 @@ import {
   FolderHeart,
   Globe,
   Grid2x2,
+  HeartPulse,
+  Layers,
   LocateFixed,
   Moon,
   Orbit,
@@ -31,10 +34,12 @@ import {
 import { AccountModal } from './components/AccountModal';
 import { ChartFormModal } from './components/ChartFormModal';
 import { ChartWheel, type WheelSelection } from './components/ChartWheel';
-import { DetailsSidebar } from './components/DetailsSidebar';
+import { DetailsSidebar, type SidebarTab } from './components/DetailsSidebar';
 import { ElectionalView } from './components/ElectionalView';
 import { FixedStarsManager } from './components/FixedStarsManager';
 import { HelpGuideModal } from './components/HelpGuideModal';
+import { HistoricalDatabaseModal } from './components/HistoricalDatabaseModal';
+import { MedicalView } from './components/MedicalView';
 import { MundaneView } from './components/MundaneView';
 import { SettingsModal } from './components/SettingsModal';
 import { ShareChartModal } from './components/ShareChartModal';
@@ -79,7 +84,14 @@ import {
 } from './storage/db';
 import type SwissEph from 'swisseph-wasm';
 
-type MainMode = 'chart' | 'solar_return' | 'fixed_stars' | 'timeline' | 'electional' | 'mundane';
+type MainMode =
+  | 'chart'
+  | 'solar_return'
+  | 'fixed_stars'
+  | 'timeline'
+  | 'electional'
+  | 'mundane'
+  | 'medical';
 
 function makeNowInput(base?: ChartInput): ChartInput {
   const now = new Date();
@@ -134,9 +146,11 @@ export default function App() {
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
+  const [showHistoricalModal, setShowHistoricalModal] = useState(false);
   const [showNewTabMenu, setShowNewTabMenu] = useState(false);
   const [showOtherHousesMenu, setShowOtherHousesMenu] = useState(false);
   const [timePauseSignal, setTimePauseSignal] = useState(0);
+  const [sidebarTabReq, setSidebarTabReq] = useState<{ tab: SidebarTab; seq: number } | null>(null);
   const [shareModalState, setShareModalState] = useState<{
     open: boolean;
     mode: 'send' | 'receive';
@@ -379,15 +393,54 @@ export default function App() {
   );
 
   const attachSecondaryChart = useCallback(
-    (secondary: ChartInput, label: string) => {
+    (overlay: ChartInput, label: string) => {
       setTabs((prev) =>
-        prev.map((t) =>
-          t.id === activeTabId
-            ? { ...t, secondaryInput: secondary, secondaryLabel: label }
-            : t
-        )
+        prev.map((t) => {
+          if (t.id !== activeTabId) return t;
+          if (!t.secondaryInput) {
+            return { ...t, secondaryInput: overlay, secondaryLabel: label };
+          }
+          if (!t.tertiaryInput) {
+            return { ...t, tertiaryInput: overlay, tertiaryLabel: label };
+          }
+          return { ...t, quaternaryInput: overlay, quaternaryLabel: label };
+        })
       );
       setMainMode('chart');
+      setSidebarCollapsed(false);
+      setSidebarTabReq((prev) => ({ tab: 'compare', seq: (prev?.seq ?? 0) + 1 }));
+    },
+    [activeTabId]
+  );
+
+  const removeOverlaySlot = useCallback(
+    (slot: 'secondary' | 'tertiary' | 'quaternary') => {
+      setTabs((prev) =>
+        prev.map((t) => {
+          if (t.id !== activeTabId) return t;
+          if (slot === 'secondary') {
+            return {
+              ...t,
+              secondaryInput: t.tertiaryInput,
+              secondaryLabel: t.tertiaryLabel,
+              tertiaryInput: t.quaternaryInput,
+              tertiaryLabel: t.quaternaryLabel,
+              quaternaryInput: undefined,
+              quaternaryLabel: undefined,
+            };
+          }
+          if (slot === 'tertiary') {
+            return {
+              ...t,
+              tertiaryInput: t.quaternaryInput,
+              tertiaryLabel: t.quaternaryLabel,
+              quaternaryInput: undefined,
+              quaternaryLabel: undefined,
+            };
+          }
+          return { ...t, quaternaryInput: undefined, quaternaryLabel: undefined };
+        })
+      );
     },
     [activeTabId]
   );
@@ -401,7 +454,9 @@ export default function App() {
               secondaryInput: undefined,
               secondaryLabel: undefined,
               tertiaryInput: undefined,
+              tertiaryLabel: undefined,
               quaternaryInput: undefined,
+              quaternaryLabel: undefined,
             }
           : t
       )
@@ -522,6 +577,7 @@ export default function App() {
                 ['timeline', 'Linha do Tempo', CalendarClock],
                 ['electional', 'Eleições', Sparkles],
                 ['mundane', 'Mundana', Globe],
+                ['medical', 'Medicina', HeartPulse],
               ] as Array<[MainMode, string, React.FC<{ className?: string }>]>
             ).map(([mode, label, Icon]) => (
               <button
@@ -677,13 +733,23 @@ export default function App() {
             )}
           </button>
 
+          {/* Historical Database (Personalities & Events) */}
+          <button
+            onClick={() => setShowHistoricalModal(true)}
+            title="Acervo Histórico de Personalidades Famosas e Eventos"
+            className="px-2 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)] text-xs flex items-center gap-1 cursor-pointer"
+          >
+            <BookMarked className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden xl:inline">Acervo</span>
+          </button>
+
           {/* Complete Features Guide / Help Manual */}
           <button
             onClick={() => setShowHelpModal(true)}
             title="Guia completo de funcionalidades e explicações do TWK"
             className="px-2 py-1.5 rounded-md border border-[var(--twk-border)] bg-[var(--twk-surface-2)] text-[var(--twk-text-muted)] hover:border-[var(--twk-gold)] hover:text-[var(--twk-gold)] text-xs flex items-center gap-1 cursor-pointer"
           >
-            <BookOpen className="w-3.5 h-3.5" />
+            <BookOpen className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden md:inline">Guia</span>
           </button>
 
@@ -803,6 +869,17 @@ export default function App() {
                   <button
                     onClick={() => {
                       setShowNewTabMenu(false);
+                      setShowHistoricalModal(true);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[var(--twk-surface-2)] flex items-center gap-2 cursor-pointer font-medium text-[var(--twk-gold)]"
+                  >
+                    <BookMarked className="w-3.5 h-3.5" />
+                    Acervo Histórico (Personalidades & Eventos)
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      setShowNewTabMenu(false);
                       openNewTabChart(
                         makeCurrentMomentChartInput(deviceLocation, `Horária (${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`)
                       );
@@ -889,12 +966,35 @@ export default function App() {
             <span className="hidden sm:inline">Editar Dados</span>
           </button>
 
+          <button
+            onClick={() => {
+              setMainMode('chart');
+              setSidebarCollapsed(false);
+              setMobilePane('details');
+              setSidebarTabReq((prev) => ({ tab: 'compare', seq: (prev?.seq ?? 0) + 1 }));
+            }}
+            className={`px-2 py-0.5 rounded border flex items-center gap-1 cursor-pointer ${
+              activeTab.secondaryInput
+                ? 'border-sky-500/45 bg-sky-500/15 text-sky-300 font-medium'
+                : 'border-[var(--twk-border)] bg-[var(--twk-surface)] hover:border-sky-400 text-[var(--twk-text-muted)] hover:text-sky-300'
+            }`}
+            title="Comparar e sobrepor 2, 3 ou 4 mapas (Sinastria Lilly/Ptolomeu, Noivos, Amigos, Trânsitos)"
+          >
+            <Layers className="w-3 h-3" />
+            <span className="hidden sm:inline">
+              {activeTab.secondaryInput
+                ? `Comparando (${1 + (activeTab.secondaryInput ? 1 : 0) + (activeTab.tertiaryInput ? 1 : 0) + (activeTab.quaternaryInput ? 1 : 0)})`
+                : 'Comparar'}
+            </span>
+          </button>
+
           {activeTab.secondaryInput ? (
             <button
               onClick={clearSecondaryChart}
-              className="px-2 py-0.5 rounded border border-sky-500/40 bg-sky-500/10 text-sky-400 cursor-pointer"
+              className="px-2 py-0.5 rounded border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+              title="Limpar mapas sobrepostos"
             >
-              Fechar Bi-Roda ✕
+              Limpar ✕
             </button>
           ) : (
             <button
@@ -987,7 +1087,9 @@ export default function App() {
                       secondaryChart={secondaryChart}
                       secondaryLabel={activeTab.secondaryLabel}
                       tertiaryChart={tertiaryChart}
+                      tertiaryLabel={activeTab.tertiaryLabel}
                       quaternaryChart={quaternaryChart}
+                      quaternaryLabel={activeTab.quaternaryLabel}
                       selection={selection}
                       onSelect={setSelection}
                       theme={theme}
@@ -1010,17 +1112,32 @@ export default function App() {
                 >
                   <DetailsSidebar
                     chart={primaryChart}
+                    secondaryChart={secondaryChart}
+                    tertiaryChart={tertiaryChart}
+                    quaternaryChart={quaternaryChart}
+                    secondaryLabel={activeTab.secondaryLabel}
+                    tertiaryLabel={activeTab.tertiaryLabel}
+                    quaternaryLabel={activeTab.quaternaryLabel}
+                    savedCharts={savedCharts}
+                    openTabs={tabs}
+                    activeTabId={activeTab.id}
                     selection={selection}
                     onSelect={setSelection}
                     onUpdateSettings={handleUpdateSettings}
                     onChangeChartTime={updateActiveTabInput}
                     onSaveRectifiedChart={handleSaveActiveChartTime}
                     onOpenSecondaryChart={attachSecondaryChart}
+                    onRemoveOverlaySlot={removeOverlaySlot}
+                    onOpenHistoricalDb={() => setShowHistoricalModal(true)}
+                    onAttachTransitsNow={() =>
+                      attachSecondaryChart(makeNowInput(activeTab.chartInput), 'Trânsitos Agora')
+                    }
                     onOpenNewTabChart={(inp) => openNewTabChart(inp)}
                     onAddCustomPart={handleAddCustomPart}
                     onDeleteCustomPart={handleDeleteCustomPart}
                     onOpenFixedStarsTab={() => setMainMode('fixed_stars')}
                     onOpenSolarReturnTab={() => setMainMode('solar_return')}
+                    externalTabRequest={sidebarTabReq}
                   />
                 </div>
               )}
@@ -1082,6 +1199,15 @@ export default function App() {
             theme={theme}
             onOpenChart={(inp) => openNewTabChart(inp)}
             onSaveChartToAccount={handleSaveInputToAccount}
+          />
+        )}
+
+        {mainMode === 'medical' && (
+          <MedicalView
+            chart={primaryChart}
+            swe={swe}
+            onOpenChartInTab={(inp) => openNewTabChart(inp)}
+            onOverlayChart={(inp, lbl) => attachSecondaryChart(inp, lbl)}
           />
         )}
       </main>
@@ -1191,6 +1317,15 @@ export default function App() {
       )}
 
       {showHelpModal && <HelpGuideModal onClose={() => setShowHelpModal(false)} />}
+
+      {showHistoricalModal && (
+        <HistoricalDatabaseModal
+          onClose={() => setShowHistoricalModal(false)}
+          onOpenNewTab={(inp) => openNewTabChart(inp)}
+          onOverlayCompare={(inp, lbl) => attachSecondaryChart(inp, lbl)}
+          onSaveToAccount={handleSaveInputToAccount}
+        />
+      )}
     </div>
   );
 }

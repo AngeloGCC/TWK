@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { shiftChartMinutes } from '../../components/TimeScrubber';
 import { WORLD_CAPITALS } from '../../data/cities';
+import { HISTORICAL_DATABASE } from '../../data/historicalDatabase';
 import { findNearestOfflineCity, makeCurrentMomentChartInput } from '../../data/geolocation';
 import { decodeChartShareCode, encodeChartShareCode } from '../../storage/db';
 import { calculateChart } from '../chartCalculator';
+import { compareTraditionalCharts, computeMultiChartSummary } from '../comparison';
 import { DEFAULT_FIXED_STARS, DEFAULT_SETTINGS, DEFAULT_TEMPERAMENT_CONFIG, TERMS } from '../constants';
 import { computeEssentialDignity, computeStrongestDignifiedPlanets } from '../dignities';
 import { scanElectionalWindows } from '../elections';
 import { getSwissEph } from '../ephemeris';
 import { computeFixedStarConjunctions, computeProportionalStarOrb } from '../fixedStars';
 import { formatFixedStarPosition, norm360, parseZodiacString, signedAngleDiff, toZodiacPosition } from '../math';
+import { computeMedicalAstrology, ZODIAC_MELOTHESIA } from '../medical';
 import {
   computeAlmutenFiguris,
   computeCircumambulations,
@@ -818,5 +821,45 @@ describe('TWK Core Traditional Astrology Engine (Swiss Ephemeris WASM Offline)',
 
     expect(formatDeltaDurationPt(45)).toBe('+45s');
     expect(formatDeltaDurationPt(-3720)).toBe('−1h 02m');
+  });
+
+  it('compares 2+ charts traditionally (Lilly/Ptolemy), computes Medical Astrology & Critical Days, and loads Historical Database', async () => {
+    const swe = await getSwissEph();
+    const lillyEntry = HISTORICAL_DATABASE.find((x) => x.id === 'hist-lilly')!;
+    const einsteinEntry = HISTORICAL_DATABASE.find((x) => x.id === 'hist-einstein')!;
+    const independenceEntry = HISTORICAL_DATABASE.find((x) => x.id === 'evt-independencia-br')!;
+
+    expect(HISTORICAL_DATABASE.filter((x) => x.kind === 'personality').length).toBeGreaterThanOrEqual(20);
+    expect(HISTORICAL_DATABASE.filter((x) => x.kind === 'event').length).toBeGreaterThanOrEqual(10);
+    expect(lillyEntry).toBeDefined();
+    expect(einsteinEntry).toBeDefined();
+    expect(independenceEntry).toBeDefined();
+
+    const chA = await calculateChart(lillyEntry.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const chB = await calculateChart(einsteinEntry.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+    const chC = await calculateChart(independenceEntry.input, DEFAULT_SETTINGS, DEFAULT_FIXED_STARS);
+
+    // Traditional Comparison (Noivos / Amizade / Multi-chart)
+    const marriageRep = compareTraditionalCharts(chA, chB, 'marriage');
+    expect(marriageRep.concordScore).toBeGreaterThanOrEqual(5);
+    expect(marriageRep.concordScore).toBeLessThanOrEqual(99);
+    expect(marriageRep.findings.length).toBeGreaterThan(0);
+    expect(marriageRep.bInAHouses).toHaveLength(7);
+    expect(marriageRep.aInBHouses).toHaveLength(7);
+
+    const multi = computeMultiChartSummary([chA, chB, chC], 'friendship');
+    expect(multi.chartCount).toBe(3);
+    expect(multi.pairs).toHaveLength(3); // A×B, A×C, B×C
+
+    // Traditional Medical Astrology & Decumbiture Critical Days
+    const med = computeMedicalAstrology(chA, swe);
+    expect(ZODIAC_MELOTHESIA).toHaveLength(12);
+    expect(med.sensitiveAreas.length).toBeGreaterThan(0);
+    expect(med.criticalDays).toHaveLength(8); // 45°, 90°, 135°, 180°, 225°, 270°, 315°, 360°
+    expect(med.criticalDays[1].angleDeg).toBe(90);
+    expect(med.criticalDays[3].angleDeg).toBe(180);
+    expect(med.criticalDays[7].daysAfterStart).toBeGreaterThan(25);
+    expect(med.criticalDays[7].daysAfterStart).toBeLessThan(30);
+    expect(med.surgeryWarning.avoidBodyArea.length).toBeGreaterThan(3);
   });
 });
